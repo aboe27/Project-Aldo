@@ -1,0 +1,273 @@
+// Simple Router
+const routes = {
+    '/dashboard': { title: 'Dashboard Eksekutif', render: () => window.renderDashboard() },
+    '/pos': { title: 'Kasir (POS)', render: () => window.renderPOS() },
+    '/inventory': { title: 'Manajemen Inventaris', render: () => window.renderInventory() },
+    '/members': { title: 'Member & Loyalitas', render: () => window.renderMembers() },
+    '/top': { title: 'Pelanggan TOP', render: () => window.renderTOP() },
+    '/purchases': { title: 'Pembelian Supplier', render: () => window.renderPurchases() },
+    '/finance': { title: 'Keuangan & Laporan', render: () => window.renderFinance() },
+    '/users': { title: 'Administrasi User', render: () => window.renderUsers() },
+};
+
+function formatCurrency(amount) {
+    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(amount);
+}
+
+// Export for global use
+window.formatCurrency = formatCurrency;
+
+function showToast(message, type = 'success') {
+    let toastContainer = document.getElementById('toast-container');
+    if (!toastContainer) {
+        toastContainer = document.createElement('div');
+        toastContainer.id = 'toast-container';
+        toastContainer.className = 'toast-container';
+        document.body.appendChild(toastContainer);
+    }
+
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    
+    let icon = 'check-circle';
+    if (type === 'error') icon = 'x-circle';
+    if (type === 'warning') icon = 'alert-triangle';
+
+    toast.innerHTML = `
+        <div class="toast-icon">
+            <i data-lucide="${icon}"></i>
+        </div>
+        <div class="toast-message">${message}</div>
+    `;
+
+    toastContainer.appendChild(toast);
+    
+    if (window.lucide) {
+        window.lucide.createIcons({ root: toast });
+    }
+
+    // Trigger animation
+    setTimeout(() => {
+        toast.classList.add('show');
+    }, 10);
+
+    // Remove after 3 seconds
+    setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => {
+            if (toast.parentNode) {
+                toast.parentNode.removeChild(toast);
+            }
+        }, 300); // Wait for transition
+    }, 3000);
+}
+
+window.showToast = showToast;
+
+class App {
+    constructor() {
+        this.viewContainer = document.getElementById('view-container');
+        this.pageTitle = document.getElementById('page-title');
+        this.navItems = document.querySelectorAll('.nav-item');
+        
+        this.init();
+    }
+
+    init() {
+        // Clock
+        this.updateTime();
+        setInterval(() => this.updateTime(), 1000);
+
+        // Sidebar interactions for mobile
+        document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+            document.getElementById('sidebar').classList.toggle('open');
+        });
+
+        // Router
+        window.addEventListener('hashchange', () => this.handleRoute());
+        
+        // Initial route
+        if (!window.location.hash) {
+            window.location.hash = '#/dashboard';
+        } else {
+            this.handleRoute();
+        }
+
+        // React to store changes (resolves empty state on page refresh)
+        if (window.store) {
+            let initialRender = true;
+            window.store.subscribe(() => {
+                this.updateNotifications();
+                this.applyRBAC();
+                // Only re-render the route on the FIRST store load
+                // After that, individual views handle their own reactivity
+                if (initialRender) {
+                    initialRender = false;
+                    this.handleRoute();
+                }
+            });
+        }
+        
+        this.applyRBAC();
+        this.initNotifications();
+    }
+
+    applyRBAC() {
+        const activeUserStr = sessionStorage.getItem('activeUser');
+        if (!activeUserStr) return;
+        
+        try {
+            const user = JSON.parse(activeUserStr);
+            let perms = [];
+            if (user.role && user.role.permissions) {
+                perms = JSON.parse(user.role.permissions);
+            }
+            
+            // If superadmin, ensure all are accessible in UI
+            const isSuperadmin = user.role && user.role.name === 'Superadmin';
+            
+            this.navItems.forEach(item => {
+                const route = item.getAttribute('data-route').replace('/', '');
+                if (isSuperadmin || perms.includes(route)) {
+                    item.style.display = 'flex';
+                } else {
+                    item.style.display = 'none';
+                }
+            });
+        } catch (e) {
+            console.error('Error applying RBAC', e);
+        }
+    }
+
+    initNotifications() {
+        const btnNotifications = document.getElementById('btn-notifications');
+        const dropdown = document.getElementById('notification-dropdown');
+
+        if (btnNotifications && dropdown) {
+            btnNotifications.addEventListener('click', (e) => {
+                e.stopPropagation();
+                dropdown.classList.toggle('hidden');
+            });
+
+            // Close when clicking outside
+            document.addEventListener('click', (e) => {
+                if (!btnNotifications.contains(e.target) && !dropdown.contains(e.target)) {
+                    dropdown.classList.add('hidden');
+                }
+            });
+            
+            // Prevent closing when clicking inside the dropdown
+            dropdown.addEventListener('click', (e) => {
+                e.stopPropagation();
+            });
+        }
+    }
+
+    updateNotifications() {
+        if (!window.store) return;
+        
+        const lowStockItems = window.store.getLowStockItems() || [];
+        const badge = document.getElementById('notification-badge');
+        const count = document.getElementById('notification-count');
+        const list = document.getElementById('notification-list');
+        
+        if (!badge || !count || !list) return;
+
+        // Update counts
+        const num = lowStockItems.length;
+        if (num > 0) {
+            badge.style.display = 'flex';
+            badge.textContent = num;
+            count.textContent = `${num} Baru`;
+            
+            // Generate list
+            list.innerHTML = lowStockItems.map(item => `
+                <div class="notification-item">
+                    <div class="icon-wrapper">
+                        <i data-lucide="alert-triangle"></i>
+                    </div>
+                    <div class="content">
+                        <p><strong>Stok Menipis:</strong> ${item.name} (${item.code}) tersisa <strong>${item.stock} pcs</strong>.</p>
+                        <div class="time">Segera lakukan restock</div>
+                    </div>
+                </div>
+            `).join('');
+            
+        } else {
+            badge.style.display = 'none';
+            count.textContent = `0 Baru`;
+            list.innerHTML = `
+                <div class="notification-empty">
+                    <i data-lucide="bell-off"></i>
+                    <p>Tidak ada notifikasi baru</p>
+                </div>
+            `;
+        }
+
+        if (window.lucide) window.lucide.createIcons({ root: list });
+    }
+
+    updateTime() {
+        const now = new Date();
+        document.getElementById('current-time').textContent = now.toLocaleTimeString('id-ID');
+    }
+
+    handleRoute() {
+        const hash = window.location.hash.substring(1) || '/dashboard';
+        const route = routes[hash];
+
+        if (route) {
+            // RBAC Check for Route
+            const activeUserStr = sessionStorage.getItem('activeUser');
+            if (activeUserStr) {
+                try {
+                    const user = JSON.parse(activeUserStr);
+                    const isSuperadmin = user.role && user.role.name === 'Superadmin';
+                    let perms = [];
+                    if (user.role && user.role.permissions) {
+                        perms = JSON.parse(user.role.permissions);
+                    }
+                    const routeKey = hash.replace('/', '');
+                    
+                    if (!isSuperadmin && routeKey !== 'dashboard' && !perms.includes(routeKey)) {
+                        alert('Anda tidak memiliki akses ke halaman ini.');
+                        window.location.hash = '#/dashboard';
+                        return;
+                    }
+                } catch(e) {}
+            }
+
+            this.pageTitle.textContent = route.title;
+            
+            // Update Active Nav
+            this.navItems.forEach(item => {
+                item.classList.remove('active');
+                if (item.getAttribute('data-route') === hash) {
+                    item.classList.add('active');
+                }
+            });
+
+            // Close sidebar on mobile after navigation
+            document.getElementById('sidebar').classList.remove('open');
+
+            // Render view
+            const content = route.render();
+            if (typeof content === 'string') {
+                this.viewContainer.innerHTML = content;
+            } else if (content instanceof HTMLElement) {
+                this.viewContainer.innerHTML = '';
+                this.viewContainer.appendChild(content);
+            }
+            
+            // Re-initialize icons in case new ones were added
+            if (window.lucide) {
+                window.lucide.createIcons();
+            }
+        }
+    }
+}
+
+// Start App
+document.addEventListener('DOMContentLoaded', () => {
+    window.app = new App();
+});

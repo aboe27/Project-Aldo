@@ -1,0 +1,487 @@
+window.renderInventory = function renderInventory() {
+    const store = window.store;
+    const inventory = store.getInventory();
+    
+    const container = document.createElement('div');
+    
+    container.innerHTML = `
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Daftar Barang (Inventaris)</h3>
+                <button class="btn btn-primary" id="btn-add-item">
+                    <i data-lucide="plus"></i> Tambah Barang
+                </button>
+            </div>
+            
+            <div class="mb-4 d-flex justify-content-between align-items-center">
+                <div class="input-icon" style="max-width: 300px; flex: 1;">
+                    <i data-lucide="search"></i>
+                    <input type="text" class="form-control" placeholder="Cari barang..." id="search-inventory">
+                </div>
+                <div class="d-flex align-items-center gap-2 p-3" style="background-color: var(--color-primary-50); border: 1px solid var(--color-primary-100); border-radius: var(--radius-md); color: var(--color-primary-700);">
+                    <i data-lucide="boxes" style="width: 18px; height: 18px;"></i>
+                    <span class="text-sm font-medium" style="font-weight: 500;">Total: <strong id="total-jenis-barang" style="font-size: 1.1em; font-weight: 700;">${inventory.length}</strong> Jenis Barang</span>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Kode</th>
+                            <th>Nama Barang</th>
+                            <th>Satuan</th>
+                            <th>Stok</th>
+                            <th>Harga Modal</th>
+                            <th>Harga Jual</th>
+                            <th>Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventory-tbody">
+                        <!-- rows injected here -->
+                    </tbody>
+                </table>
+            </div>
+            <!-- Pagination Container -->
+            <div id="pagination-container" class="d-flex justify-content-between align-items-center mt-4 border-top pt-4"></div>
+        </div>
+
+        <!-- Split Modal -->
+        <div class="modal-overlay" id="split-modal">
+            <div class="modal">
+                <div class="modal-header">
+                    <h3 class="modal-title">Pemecahan Satuan (1 Dus -> Pcs)</h3>
+                    <button class="btn-close" id="btn-close-split"><i data-lucide="x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-sm text-muted mb-4">Anda akan memecah 1 Dus dari <strong id="split-source-name"></strong> menjadi satuan Pcs.</p>
+                    <input type="hidden" id="split-source-id">
+                    
+                    <div class="form-group">
+                        <label class="form-label">Nama Barang (Satuan Pcs)</label>
+                        <input type="text" class="form-control" id="split-target-name" placeholder="Cth: Plastik PP 1kg">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">Jumlah Pcs dalam 1 Dus</label>
+                        <input type="number" class="form-control" id="split-conversion-rate" placeholder="Cth: 10">
+                    </div>
+                    
+                    <div class="d-flex gap-4">
+                        <div class="form-group flex-1">
+                            <label class="form-label">Harga Modal (Per Pcs)</label>
+                            <input type="text" inputmode="numeric" class="form-control" id="split-target-cost">
+                        </div>
+                        <div class="form-group flex-1">
+                            <label class="form-label">Harga Jual (Per Pcs)</label>
+                            <input type="text" inputmode="numeric" class="form-control" id="split-target-price">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary" id="btn-confirm-split">Proses Pemecahan</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Restock Modal -->
+        <div class="modal-overlay" id="restock-modal">
+            <div class="modal">
+                <div class="modal-header">
+                    <h3 class="modal-title">Restock Barang</h3>
+                    <button class="btn-close" id="btn-close-restock"><i data-lucide="x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-sm text-muted mb-4">Barang: <strong id="restock-item-name"></strong></p>
+                    <input type="hidden" id="restock-item-id">
+                    <input type="hidden" id="restock-item-current-stock">
+                    
+                    <div class="form-group">
+                        <label class="form-label">Stok Saat Ini</label>
+                        <input type="text" class="form-control" id="restock-current-display" disabled>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Jumlah Tambahan Restock</label>
+                        <input type="number" class="form-control" id="restock-amount" placeholder="0" min="1">
+                        <small class="text-muted">Hanya masukkan jumlah barang yang baru datang (bukan total akhir).</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary" id="btn-confirm-restock">Simpan Restock</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add/Edit Item Modal -->
+        <div class="modal-overlay" id="item-modal">
+            <div class="modal">
+                <div class="modal-header">
+                    <h3 class="modal-title" id="item-modal-title">Tambah Barang</h3>
+                    <button class="btn-close" id="btn-close-item"><i data-lucide="x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="item-id">
+                    
+                    <div class="form-group">
+                        <label class="form-label">Nama Barang</label>
+                        <input type="text" class="form-control" id="item-name" placeholder="Cth: Plastik HD 15">
+                    </div>
+                    
+                    <div class="d-flex gap-4 mb-4">
+                        <div class="form-group flex-1 mb-0">
+                            <label class="form-label">Satuan</label>
+                            <select class="form-control" id="item-unit">
+                                <option value="Pcs">Pcs</option>
+                                <option value="Dus">Dus</option>
+                            </select>
+                        </div>
+                        <div class="form-group flex-1 mb-0">
+                            <label class="form-label">Stok Awal</label>
+                            <input type="number" class="form-control" id="item-stock" placeholder="0">
+                        </div>
+                    </div>
+                    
+                    <div class="d-flex gap-4">
+                        <div class="form-group flex-1">
+                            <label class="form-label">Harga Modal</label>
+                            <input type="text" inputmode="numeric" class="form-control" id="item-cost" placeholder="0">
+                        </div>
+                        <div class="form-group flex-1">
+                            <label class="form-label">Harga Jual</label>
+                            <input type="text" inputmode="numeric" class="form-control" id="item-price" placeholder="0">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary" id="btn-save-item">Simpan Barang</button>
+                </div>
+            </div>
+        </div>
+    `;
+
+    const tbody = container.querySelector('#inventory-tbody');
+    
+    function formatInputCurrency(e) {
+        let val = e.target.value.replace(/[^0-9]/g, '');
+        if (val) {
+            e.target.value = parseInt(val, 10).toLocaleString('id-ID');
+        } else {
+            e.target.value = '';
+        }
+    }
+
+    container.querySelector('#item-cost').addEventListener('input', formatInputCurrency);
+    container.querySelector('#item-price').addEventListener('input', formatInputCurrency);
+    container.querySelector('#split-target-cost').addEventListener('input', formatInputCurrency);
+    container.querySelector('#split-target-price').addEventListener('input', formatInputCurrency);
+    
+    let currentPage = 1;
+    const itemsPerPage = 20;
+    let currentFilteredItems = [];
+    const paginationContainer = container.querySelector('#pagination-container');
+
+    function renderPagination() {
+        const totalPages = Math.ceil(currentFilteredItems.length / itemsPerPage) || 1;
+        
+        let html = `
+            <div class="text-sm text-muted">
+                Menampilkan ${(currentPage - 1) * itemsPerPage + 1} - ${Math.min(currentPage * itemsPerPage, currentFilteredItems.length)} dari ${currentFilteredItems.length} data
+            </div>
+            <div class="d-flex gap-2 align-items-center">
+                <button class="btn btn-secondary btn-sm" id="btn-prev-page" ${currentPage === 1 ? 'disabled' : ''}>
+                    <i data-lucide="chevron-left"></i>
+                </button>
+                <div class="text-sm font-medium px-2">
+                    Hal ${currentPage} dari ${totalPages}
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btn-next-page" ${currentPage === totalPages ? 'disabled' : ''}>
+                    <i data-lucide="chevron-right"></i>
+                </button>
+            </div>
+        `;
+        paginationContainer.innerHTML = html;
+        if (window.lucide) window.lucide.createIcons({ root: paginationContainer });
+
+        const btnPrev = paginationContainer.querySelector('#btn-prev-page');
+        const btnNext = paginationContainer.querySelector('#btn-next-page');
+
+        if (btnPrev) {
+            btnPrev.addEventListener('click', () => {
+                if (currentPage > 1) {
+                    currentPage--;
+                    renderCurrentPage();
+                }
+            });
+        }
+        if (btnNext) {
+            btnNext.addEventListener('click', () => {
+                if (currentPage < totalPages) {
+                    currentPage++;
+                    renderCurrentPage();
+                }
+            });
+        }
+    }
+
+    function renderCurrentPage() {
+        const start = (currentPage - 1) * itemsPerPage;
+        const end = start + itemsPerPage;
+        const pageItems = currentFilteredItems.slice(start, end);
+
+        try {
+            if (pageItems.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Tidak ada data barang.</td></tr>';
+            } else {
+                tbody.innerHTML = pageItems.map(item => `
+                    <tr>
+                        <td class="text-muted text-sm text-semibold">${item.code || ''}</td>
+                        <td class="text-semibold">${item.name || ''}</td>
+                        <td><span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'}">${item.unit || '-'}</span></td>
+                        <td>
+                            <span class="status-badge ${(item.stock || 0) < 5 ? 'danger' : 'success'}">${item.stock || 0}</span>
+                        </td>
+                        <td class="currency-text">${window.formatCurrency(item.cost || 0)}</td>
+                        <td class="currency-text text-primary-600">${window.formatCurrency(item.price || 0)}</td>
+                        <td>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-success btn-sm btn-restock" data-id="${item.id}" title="Restock Barang"><i data-lucide="package-plus"></i></button>
+                                <button class="btn btn-secondary btn-sm btn-edit" data-id="${item.id}" title="Edit"><i data-lucide="edit"></i></button>
+                                ${item.unit === 'Dus' ? `<button class="btn btn-secondary btn-sm btn-split" data-id="${item.id}" title="Pecah Satuan (Dus ke Pcs)"><i data-lucide="split-square-horizontal"></i></button>` : ''}
+                            </div>
+                        </td>
+                    </tr>
+                `).join('');
+                if (window.lucide) window.lucide.createIcons({ root: tbody });
+            }
+        } catch (e) {
+            console.error('Error rendering rows:', e);
+            tbody.innerHTML = `<tr><td colspan="7" class="text-danger">Error memuat data: ${e.message}</td></tr>`;
+        }
+
+        // Attach Split Events
+        tbody.querySelectorAll('.btn-split').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = btn.getAttribute('data-id');
+                openSplitModal(id);
+            });
+        });
+        
+        // Attach Edit Events
+        tbody.querySelectorAll('.btn-edit').forEach(btn => {
+            btn.addEventListener('click', () => {
+                openItemModal(btn.getAttribute('data-id'));
+            });
+        });
+
+        // Attach Restock Events
+        tbody.querySelectorAll('.btn-restock').forEach(btn => {
+            btn.addEventListener('click', () => {
+                openRestockModal(btn.getAttribute('data-id'));
+            });
+        });
+        
+        renderPagination();
+    }
+
+    function renderRows(items, resetPage = true) {
+        currentFilteredItems = items || [];
+        if (resetPage) currentPage = 1;
+        
+        const totalJenisEl = container.querySelector('#total-jenis-barang');
+        if (totalJenisEl) {
+            totalJenisEl.textContent = store.getInventory().length;
+        }
+
+        renderCurrentPage();
+    }
+
+    container.querySelector('#search-inventory').addEventListener('input', (e) => {
+        const query = e.target.value.toLowerCase();
+        const filtered = inventory.filter(item => item.name.toLowerCase().includes(query));
+        renderRows(filtered);
+    });
+
+    // Split Modal Logic
+    const splitModal = container.querySelector('#split-modal');
+    
+    function openSplitModal(id) {
+        const item = inventory.find(i => i.id === id);
+        if(!item) return;
+
+        if(item.stock < 1) {
+            window.showToast('Stok Dus kosong, tidak bisa memecah.', 'error');
+            return;
+        }
+
+        container.querySelector('#split-source-id').value = item.id;
+        container.querySelector('#split-source-name').textContent = item.name;
+        
+        // Suggest target name (remove "(Dus)" if exists)
+        let suggestName = item.name.replace(/\(dus\)/i, '').trim();
+        container.querySelector('#split-target-name').value = suggestName;
+        
+        container.querySelector('#split-conversion-rate').value = '';
+        container.querySelector('#split-target-cost').value = '';
+        container.querySelector('#split-target-price').value = '';
+
+        splitModal.classList.add('active');
+    }
+
+    container.querySelector('#btn-close-split').addEventListener('click', () => {
+        splitModal.classList.remove('active');
+    });
+
+    // Auto calculate cost per pcs when conversion rate is typed
+    container.querySelector('#split-conversion-rate').addEventListener('input', (e) => {
+        const sourceId = container.querySelector('#split-source-id').value;
+        const sourceItem = inventory.find(i => i.id === sourceId);
+        const rate = parseInt(e.target.value);
+        if(sourceItem && rate > 0) {
+            const costPerPcs = Math.floor(sourceItem.cost / rate);
+            container.querySelector('#split-target-cost').value = costPerPcs.toLocaleString('id-ID');
+        }
+    });
+
+    container.querySelector('#btn-confirm-split').addEventListener('click', () => {
+        const sourceId = container.querySelector('#split-source-id').value;
+        const targetName = container.querySelector('#split-target-name').value;
+        const rate = parseInt(container.querySelector('#split-conversion-rate').value);
+        const cost = parseInt(container.querySelector('#split-target-cost').value.replace(/[^0-9]/g, '')) || 0;
+        const price = parseInt(container.querySelector('#split-target-price').value.replace(/[^0-9]/g, '')) || 0;
+
+        if(!targetName || !rate || !cost || !price) {
+            window.showToast('Mohon isi semua data pemecahan!', 'warning');
+            return;
+        }
+
+        const success = store.splitUnit(sourceId, targetName, cost, price, rate);
+        if(success) {
+            window.showToast('Pemecahan 1 Dus berhasil! Stok telah diperbarui.', 'success');
+            splitModal.classList.remove('active');
+            renderRows(store.getInventory());
+        } else {
+            window.showToast('Gagal memproses pemecahan stok.', 'error');
+        }
+    });
+
+    // Add/Edit Item Logic
+    const itemModal = container.querySelector('#item-modal');
+    
+    function openItemModal(id = null) {
+        if (id) {
+            const item = inventory.find(i => i.id === id);
+            if (!item) return;
+            container.querySelector('#item-modal-title').textContent = 'Edit Barang';
+            container.querySelector('#item-id').value = item.id;
+            container.querySelector('#item-name').value = item.name;
+            container.querySelector('#item-unit').value = item.unit || 'Pcs';
+            container.querySelector('#item-stock').value = item.stock;
+            container.querySelector('#item-stock').disabled = true; // Disable editing stock directly
+            container.querySelector('#item-cost').value = item.cost ? item.cost.toLocaleString('id-ID') : '';
+            container.querySelector('#item-price').value = item.price ? item.price.toLocaleString('id-ID') : '';
+        } else {
+            container.querySelector('#item-modal-title').textContent = 'Tambah Barang Baru';
+            container.querySelector('#item-id').value = '';
+            container.querySelector('#item-name').value = '';
+            container.querySelector('#item-unit').value = 'Pcs';
+            container.querySelector('#item-stock').value = '';
+            container.querySelector('#item-stock').disabled = false; // Enable adding stock for new items
+            container.querySelector('#item-cost').value = '';
+            container.querySelector('#item-price').value = '';
+        }
+        itemModal.classList.add('active');
+    }
+
+    container.querySelector('#btn-add-item').addEventListener('click', () => {
+        openItemModal();
+    });
+
+    container.querySelector('#btn-close-item').addEventListener('click', () => {
+        itemModal.classList.remove('active');
+    });
+
+    container.querySelector('#btn-save-item').addEventListener('click', async () => {
+        const id = container.querySelector('#item-id').value;
+        const name = container.querySelector('#item-name').value;
+        const unit = container.querySelector('#item-unit').value;
+        const stock = parseInt(container.querySelector('#item-stock').value) || 0;
+        const cost = parseInt(container.querySelector('#item-cost').value.replace(/[^0-9]/g, '')) || 0;
+        const price = parseInt(container.querySelector('#item-price').value.replace(/[^0-9]/g, '')) || 0;
+
+        if (!name || cost <= 0 || price <= 0) {
+            window.showToast('Mohon lengkapi nama barang, harga modal, dan harga jual yang valid.', 'warning');
+            return;
+        }
+
+        const data = { name, unit, stock, cost, price };
+
+        try {
+            if (id) {
+                await store.editInventory(id, data);
+                window.showToast('Barang berhasil diperbarui!', 'success');
+            } else {
+                await store.addInventory(data);
+                window.showToast('Barang baru berhasil ditambahkan!', 'success');
+            }
+            
+            itemModal.classList.remove('active');
+            renderRows(store.getInventory());
+        } catch (error) {
+            console.error(error);
+            window.showToast('Terjadi kesalahan saat menyimpan barang.', 'error');
+        }
+    });
+
+    // Initial attach
+    renderRows(inventory);
+
+    // Restock Modal Logic
+    const restockModal = container.querySelector('#restock-modal');
+    
+    function openRestockModal(id) {
+        const item = inventory.find(i => i.id === id);
+        if(!item) return;
+        
+        container.querySelector('#restock-item-id').value = item.id;
+        container.querySelector('#restock-item-name').textContent = item.name;
+        container.querySelector('#restock-item-current-stock').value = item.stock;
+        container.querySelector('#restock-current-display').value = item.stock;
+        container.querySelector('#restock-amount').value = '';
+        
+        restockModal.classList.add('active');
+        setTimeout(() => container.querySelector('#restock-amount').focus(), 100);
+    }
+    
+    container.querySelector('#btn-close-restock').addEventListener('click', () => {
+        restockModal.classList.remove('active');
+    });
+
+    container.querySelector('#btn-confirm-restock').addEventListener('click', async () => {
+        const id = container.querySelector('#restock-item-id').value;
+        const currentStock = parseInt(container.querySelector('#restock-item-current-stock').value) || 0;
+        const addAmount = parseInt(container.querySelector('#restock-amount').value);
+        
+        if (!addAmount || addAmount <= 0) {
+            window.showToast('Masukkan jumlah restock yang valid (minimal 1)', 'warning');
+            return;
+        }
+
+        const item = store.getInventory().find(i => i.id === id);
+        if(!item) return;
+
+        const newStock = currentStock + addAmount;
+        
+        try {
+            await store.editInventory(id, { ...item, stock: newStock });
+            window.showToast(`Berhasil menambah ${addAmount} stok barang!`, 'success');
+            restockModal.classList.remove('active');
+            renderRows(store.getInventory());
+        } catch (error) {
+            console.error(error);
+            window.showToast('Gagal memproses restock.', 'error');
+        }
+    });
+
+    return container;
+}

@@ -1,0 +1,371 @@
+window.renderFinance = function renderFinance() {
+    const store = window.store;
+    const transactions = store.getTransactions();
+    const finance = store.getFinance(); // Gets today's stats from our mock store
+    
+    const inventory = store.getInventory();
+    const currentDate = new Date();
+    let currentFilterType = 'month';
+    let selectedMonth = currentDate.getMonth();
+    let selectedYear = currentDate.getFullYear();
+    const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+    const container = document.createElement('div');
+    
+    container.innerHTML = `
+        <div class="card mb-4">
+            <div class="card-header border-bottom pb-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+                <h3 class="card-title m-0">Laporan Keuangan</h3>
+                <div class="d-flex gap-3 align-items-center flex-wrap">
+                    
+                    <div class="segment-control">
+                        <button class="btn filter-btn active" data-type="today">Hari Ini</button>
+                        <button class="btn filter-btn" data-type="week">Minggu Ini</button>
+                        <button class="btn filter-btn" data-type="month">Bulanan</button>
+                        <button class="btn filter-btn" data-type="year">Tahunan</button>
+                    </div>
+                    
+                    <div class="d-flex gap-2" id="filter-dropdowns" style="transition: all 0.3s ease;">
+                        <select id="filter-month" class="form-select-modern" style="width: 140px; display: none;">
+                            ${months.map((m, i) => `<option value="${i}" ${i === selectedMonth ? 'selected' : ''}>${m}</option>`).join('')}
+                        </select>
+                        
+                        <select id="filter-year" class="form-select-modern" style="width: 110px; display: none;">
+                            <!-- populated below -->
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="dashboard-grid mt-4">
+                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                    <div class="stat-icon primary">
+                        <i data-lucide="arrow-down-left"></i>
+                    </div>
+                    <div class="stat-details">
+                        <h3>Total Pemasukan (Kotor)</h3>
+                        <div class="value text-primary-600" id="stat-income">Rp 0</div>
+                    </div>
+                </div>
+                
+                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                    <div class="stat-icon danger">
+                        <i data-lucide="arrow-up-right"></i>
+                    </div>
+                    <div class="stat-details">
+                        <h3>Pengeluaran (Restock)</h3>
+                        <div class="value text-danger" id="stat-expense">Rp 0</div>
+                    </div>
+                </div>
+
+                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                    <div class="stat-icon success">
+                        <i data-lucide="pie-chart"></i>
+                    </div>
+                    <div class="stat-details">
+                        <h3>Margin Laba Bersih</h3>
+                        <div class="value text-success" id="stat-profit">Rp 0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Riwayat Transaksi Terakhir</h3>
+                <button class="btn btn-secondary">
+                    <i data-lucide="download"></i> Export Excel
+                </button>
+            </div>
+            
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Waktu Transaksi</th>
+                            <th>No. Referensi</th>
+                            <th>Metode</th>
+                            <th>Diskon</th>
+                            <th>Total Penjualan</th>
+                            <th>Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="finance-tbody">
+                        <!-- rows injected here -->
+                    </tbody>
+                </table>
+            </div>
+            </div>
+        </div>
+        
+        <!-- Receipt Modal -->
+        <div class="modal-overlay" id="finance-receipt-modal">
+            <div class="modal" style="max-width: 400px;">
+                <div class="modal-header">
+                    <h3 class="modal-title">Struk Pembayaran</h3>
+                    <button class="btn-close" id="btn-close-finance-receipt"><i data-lucide="x"></i></button>
+                </div>
+                <div class="modal-body bg-slate-50">
+                    <div id="finance-receipt-content" style="background: white; padding: 16px; border: 1px solid var(--border-color); border-radius: var(--radius-md); font-family: monospace; color: #000;">
+                        <!-- Receipt injected here -->
+                    </div>
+                </div>
+                <div class="modal-footer d-flex gap-2">
+                    <button class="btn btn-secondary flex-1" id="btn-cancel-finance-receipt">Tutup</button>
+                    <button class="btn btn-primary flex-1" id="btn-print-finance-receipt"><i data-lucide="printer"></i> Cetak Struk</button>
+                </div>
+            </div>
+        </div>
+    `;
+
+    const tbody = container.querySelector('#finance-tbody');
+    
+    function renderRows(items) {
+        if(items.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted p-4">Belum ada data transaksi.</td></tr>';
+            return;
+        }
+
+        // Sort descending by date
+        const sorted = [...items].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        tbody.innerHTML = sorted.map(item => `
+            <tr>
+                <td class="text-muted">${new Date(item.date).toLocaleString('id-ID')}</td>
+                <td class="text-semibold text-sm">${item.reference || item.id}</td>
+                <td><span class="status-badge ${item.method === 'CASH' ? 'success' : 'info'}">${item.method}</span></td>
+                <td class="text-danger">-${window.formatCurrency(item.discount || 0)}</td>
+                <td class="currency-text text-semibold">${window.formatCurrency(item.total)}</td>
+                <td>
+                    <button class="btn btn-secondary btn-sm btn-struk" data-id="${item.id}" title="Lihat Struk"><i data-lucide="receipt"></i></button>
+                </td>
+            </tr>
+        `).join('');
+        if (window.lucide) window.lucide.createIcons();
+        
+        // Attach receipt click events
+        tbody.querySelectorAll('.btn-struk').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = btn.getAttribute('data-id');
+                const tx = transactions.find(t => t.id === id);
+                if(tx) {
+                    showReceipt(tx);
+                }
+            });
+        });
+    }
+    
+    function showReceipt(tx) {
+        const date = new Date(tx.date).toLocaleString('id-ID');
+        let receiptHTML = `
+            <div style="text-align: center; margin-bottom: 16px;">
+                <h3 style="margin:0; font-size: 16px; font-weight: bold;">ALDO PLASTIK</h3>
+                <p style="margin:0; font-size: 12px; color: #666;">Jl. Contoh Alamat No. 123</p>
+                <div style="border-bottom: 1px dashed #ccc; margin: 8px 0;"></div>
+                <p style="margin:0; font-size: 12px; text-align: left;">No. Ref: ${tx.reference || tx.id}</p>
+                <p style="margin:0; font-size: 12px; text-align: left;">Tgl: ${date}</p>
+                <p style="margin:0; font-size: 12px; text-align: left;">Kasir: Admin Utama</p>
+                <div style="border-bottom: 1px dashed #ccc; margin: 8px 0;"></div>
+            </div>
+            <table style="width: 100%; font-size: 12px; margin-bottom: 16px;">
+        `;
+        
+        if (tx.items && Array.isArray(tx.items)) {
+            tx.items.forEach(item => {
+                receiptHTML += `
+                    <tr><td colspan="2" style="padding-bottom: 4px;">${item.name}</td></tr>
+                    <tr>
+                        <td style="color: #666;">${item.qty} x ${window.formatCurrency(item.price)}</td>
+                        <td style="text-align: right;">${window.formatCurrency(item.qty * item.price)}</td>
+                    </tr>
+                `;
+            });
+        }
+        
+        const subtotal = (tx.items && Array.isArray(tx.items)) ? tx.items.reduce((s, i) => s + (i.price * i.qty), 0) : tx.total;
+        receiptHTML += `
+            </table>
+            <div style="border-top: 1px dashed #ccc; margin: 8px 0;"></div>
+            <table style="width: 100%; font-size: 12px;">
+                <tr><td>Subtotal</td><td style="text-align: right;">${window.formatCurrency(subtotal)}</td></tr>
+        `;
+        
+        if (tx.discount > 0) {
+            receiptHTML += `<tr><td>Diskon</td><td style="text-align: right;">-${window.formatCurrency(tx.discount)}</td></tr>`;
+        }
+        if (tx.pointsUsed > 0) {
+            receiptHTML += `<tr><td>Tukar Poin</td><td style="text-align: right;">-${window.formatCurrency(tx.pointsUsed)}</td></tr>`;
+        }
+        
+        receiptHTML += `
+                <tr>
+                    <td style="font-weight: bold; font-size: 14px; padding-top: 8px;">Total</td>
+                    <td style="font-weight: bold; font-size: 14px; text-align: right; padding-top: 8px;">${window.formatCurrency(tx.total)}</td>
+                </tr>
+                <tr><td style="padding-top: 8px;">Metode: ${tx.method}</td><td></td></tr>
+            </table>
+            <div style="border-top: 1px dashed #ccc; margin: 8px 0; padding-top: 8px; text-align: center; font-size: 12px;">
+                <p style="margin:0;">Terima Kasih</p>
+                <p style="margin:0;">Barang yang sudah dibeli tidak dapat ditukar/dikembalikan</p>
+            </div>
+        `;
+        
+        const modal = container.querySelector('#finance-receipt-modal');
+        modal.querySelector('#finance-receipt-content').innerHTML = receiptHTML;
+        modal.classList.add('active');
+    }
+
+    // Receipt Modal Actions
+    const receiptModal = container.querySelector('#finance-receipt-modal');
+    receiptModal.querySelector('#btn-print-finance-receipt').addEventListener('click', () => {
+        const printWindow = window.open('', '', 'height=600,width=400');
+        printWindow.document.write('<html><head><title>Cetak Struk</title>');
+        printWindow.document.write('<style>body { font-family: monospace; color: #000; margin: 0; padding: 20px; }</style>');
+        printWindow.document.write('</head><body>');
+        printWindow.document.write(receiptModal.querySelector('#finance-receipt-content').innerHTML);
+        printWindow.document.write('</body></html>');
+        printWindow.document.close();
+        printWindow.focus();
+        setTimeout(() => {
+            printWindow.print();
+            printWindow.close();
+            receiptModal.classList.remove('active');
+        }, 250);
+    });
+
+    receiptModal.querySelector('#btn-close-finance-receipt').addEventListener('click', () => {
+        receiptModal.classList.remove('active');
+    });
+
+    receiptModal.querySelector('#btn-cancel-finance-receipt').addEventListener('click', () => {
+        receiptModal.classList.remove('active');
+    });
+
+    // Populate dynamic years
+    const yearSelect = container.querySelector('#filter-year');
+    const startYear = 2024;
+    for(let y = currentDate.getFullYear(); y >= startYear; y--) {
+        const opt = document.createElement('option');
+        opt.value = y;
+        opt.textContent = y;
+        if(y === selectedYear) opt.selected = true;
+        yearSelect.appendChild(opt);
+    }
+
+    const monthSelect = container.querySelector('#filter-month');
+    const filterBtns = container.querySelectorAll('.filter-btn');
+
+    function applyFilter() {
+        let filtered = [];
+        const now = new Date();
+        
+        // Setup UI visibility
+        const dropdownsContainer = container.querySelector('#filter-dropdowns');
+        if (currentFilterType === 'month' || currentFilterType === 'year') {
+            dropdownsContainer.style.opacity = '1';
+            dropdownsContainer.style.pointerEvents = 'auto';
+            dropdownsContainer.style.transform = 'translateX(0)';
+            
+            monthSelect.style.display = (currentFilterType === 'month') ? 'block' : 'none';
+            yearSelect.style.display = 'block';
+        } else {
+            dropdownsContainer.style.opacity = '0';
+            dropdownsContainer.style.pointerEvents = 'none';
+            dropdownsContainer.style.transform = 'translateX(-10px)';
+        }
+        
+        // Update buttons state
+        filterBtns.forEach(btn => {
+            if(btn.dataset.type === currentFilterType) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
+        });
+
+        // Filter transactions
+        filtered = transactions.filter(trx => {
+            const txDate = new Date(trx.date);
+            if (currentFilterType === 'today') {
+                return txDate.toDateString() === now.toDateString();
+            } else if (currentFilterType === 'week') {
+                // last 7 days including today
+                const diffTime = now.getTime() - txDate.getTime();
+                const diffDays = diffTime / (1000 * 60 * 60 * 24); 
+                return diffDays >= 0 && diffDays <= 7; 
+            } else if (currentFilterType === 'month') {
+                return txDate.getMonth() === selectedMonth && txDate.getFullYear() === selectedYear;
+            } else if (currentFilterType === 'year') {
+                return txDate.getFullYear() === selectedYear;
+            }
+            return true;
+        });
+
+        // Calculate stats
+        let income = 0;
+        let profit = 0;
+        let expense = 0;
+
+        filtered.forEach(trx => {
+            if (trx.method !== 'KASBON') {
+                income += trx.total;
+                let trxProfit = 0;
+                trx.items.forEach(item => {
+                    const cost = item.cost || 0;
+                    trxProfit += (item.price - cost) * item.qty;
+                });
+                profit += (trxProfit - trx.discount);
+            }
+        });
+
+        // Calculate expenses from supplier purchases
+        const filteredPurchases = store.getPurchases().filter(pur => {
+            const txDate = new Date(pur.date);
+            if (currentFilterType === 'today') {
+                return txDate.toDateString() === now.toDateString();
+            } else if (currentFilterType === 'week') {
+                const diffTime = now.getTime() - txDate.getTime();
+                const diffDays = diffTime / (1000 * 60 * 60 * 24); 
+                return diffDays >= 0 && diffDays <= 7; 
+            } else if (currentFilterType === 'month') {
+                return txDate.getMonth() === selectedMonth && txDate.getFullYear() === selectedYear;
+            } else if (currentFilterType === 'year') {
+                return txDate.getFullYear() === selectedYear;
+            }
+            return true;
+        });
+
+        filteredPurchases.forEach(pur => {
+            expense += pur.totalAmount || 0;
+        });
+
+        // Update UI stats
+        container.querySelector('#stat-income').textContent = window.formatCurrency(income);
+        container.querySelector('#stat-profit').textContent = window.formatCurrency(profit);
+        container.querySelector('#stat-expense').textContent = window.formatCurrency(expense);
+
+        renderRows(filtered);
+    }
+
+    // Event listeners for filters
+    filterBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            currentFilterType = e.target.dataset.type;
+            applyFilter();
+        });
+    });
+
+    monthSelect.addEventListener('change', (e) => {
+        selectedMonth = parseInt(e.target.value);
+        applyFilter();
+    });
+
+    yearSelect.addEventListener('change', (e) => {
+        selectedYear = parseInt(e.target.value);
+        applyFilter();
+    });
+
+    // Initial render
+    applyFilter();
+
+    return container;
+}

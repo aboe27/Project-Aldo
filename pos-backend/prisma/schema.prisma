@@ -1,0 +1,130 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  username  String   @unique
+  password  String
+  roleId    String
+  role      Role     @relation(fields: [roleId], references: [id])
+  status    String   @default("Aktif") // Aktif, Nonaktif
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  permissions String   // JSON array of strings
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Product {
+  id        String   @id @default(uuid())
+  code      String   @unique
+  name      String
+  stock     Int
+  cost      Int
+  price     Int
+  unit      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Member {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String   @unique
+  points    Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model TopCustomer {
+  id          String   @id @default(uuid())
+  name        String
+  phone       String
+  type        String   // Harian, Mingguan
+  limit       Int
+  debt        Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  unpaidItems TopUnpaidItem[]
+}
+
+model TopUnpaidItem {
+  id            String       @id @default(uuid())
+  topCustomerId String
+  topCustomer   TopCustomer  @relation(fields: [topCustomerId], references: [id], onDelete: Cascade)
+  name          String
+  qty           Int
+  price         Int
+  date          DateTime     @default(now())
+}
+
+model Transaction {
+  id           String             @id @default(uuid())
+  reference    String             @unique
+  total        Int
+  discount     Int                @default(0)
+  method       String             // Cash, QRIS, KASBON
+  memberId     String?
+  pointsUsed   Int                @default(0)
+  pointsEarned Int                @default(0)
+  isTop        Boolean            @default(false)
+  date         DateTime           @default(now())
+  items        TransactionItem[]
+}
+
+model TransactionItem {
+  id            String      @id @default(uuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  productId     String
+  name          String
+  qty           Int
+  price         Int
+  cost          Int         @default(0)
+}
+
+model Finance {
+  id        String   @id @default(uuid())
+  income    Int      @default(0)
+  expense   Int      @default(0)
+}
+
+model Supplier {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String?
+  address   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SupplierPurchase {
+  id           String                 @id @default(uuid())
+  supplierName String
+  date         DateTime               @default(now())
+  totalAmount  Int
+  items        SupplierPurchaseItem[]
+}
+
+model SupplierPurchaseItem {
+  id                 String           @id @default(uuid())
+  supplierPurchaseId String
+  supplierPurchase   SupplierPurchase @relation(fields: [supplierPurchaseId], references: [id], onDelete: Cascade)
+  productId          String
+  name               String
+  qty                Int
+  cost               Int
+}

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ALDO PLASTIK</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Icons (Lucide) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- CSS -->
+    <link rel="stylesheet" href="./css/variables.css">
+    <link rel="stylesheet" href="./css/reset.css">
+    <link rel="stylesheet" href="./css/layout.css">
+    <link rel="stylesheet" href="./css/components.css">
+    <link rel="stylesheet" href="./css/views.css">
+    <link rel="stylesheet" href="./css/utilities.css">
+</head>
+<body>
+    <!-- Login Screen -->
+    <div id="login-container" class="login-container">
+        <div class="login-card">
+            <div class="login-logo">
+                <i data-lucide="package" class="logo-icon-large"></i>
+                <h2>ALDO PLASTIK</h2>
+                <p class="text-muted">Sistem Point of Sale & Inventaris</p>
+            </div>
+            
+            <form id="login-form">
+                <div class="form-group">
+                    <label class="form-label">Username</label>
+                    <div class="input-icon">
+                        <i data-lucide="user"></i>
+                        <input type="text" class="form-control" id="login-username" placeholder="Masukkan username" required autofocus>
+                    </div>
+                </div>
+                
+                <div class="form-group mb-4">
+                    <label class="form-label">Password</label>
+                    <div class="input-icon">
+                        <i data-lucide="lock"></i>
+                        <input type="password" class="form-control" id="login-password" placeholder="Masukkan password" required>
+                    </div>
+                </div>
+                
+                <div id="login-error" class="login-error" style="display: none;">
+                    Username atau password salah!
+                </div>
+                
+                <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-login">
+                    Masuk <i data-lucide="arrow-right"></i>
+                </button>
+            </form>
+            
+            <div class="login-footer">
+                <p class="text-muted text-sm">&copy; 2026 Aldo Plastik. All rights reserved.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App Wrapper (Hidden initially) -->
+    <div id="app-container" style="display: none;">
+        <!-- Sidebar Navigation -->
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <i data-lucide="package" class="logo-icon"></i>
+                    <h2>ALDO PLASTIK</h2>
+                </div>
+            </div>
+            
+            <nav class="sidebar-nav">
+                <a href="#/dashboard" class="nav-item active" data-route="/dashboard">
+                    <i data-lucide="layout-dashboard"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="#/pos" class="nav-item" data-route="/pos">
+                    <i data-lucide="calculator"></i>
+                    <span>Kasir (POS)</span>
+                </a>
+                <a href="#/inventory" class="nav-item" data-route="/inventory">
+                    <i data-lucide="boxes"></i>
+                    <span>Inventaris</span>
+                </a>
+                <a href="#/members" class="nav-item" data-route="/members">
+                    <i data-lucide="users"></i>
+                    <span>Member</span>
+                </a>
+                <a href="#/purchases" class="nav-item" data-route="/purchases">
+                    <i data-lucide="shopping-cart"></i>
+                    <span>Pembelian Supplier</span>
+                </a>
+                <a href="#/top" class="nav-item" data-route="/top">
+                    <i data-lucide="credit-card"></i>
+                    <span>Pelanggan TOP</span>
+                </a>
+                <a href="#/finance" class="nav-item" data-route="/finance">
+                    <i data-lucide="pie-chart"></i>
+                    <span>Keuangan</span>
+                </a>
+                <a href="#/users" class="nav-item" data-route="/users">
+                    <i data-lucide="shield-check"></i>
+                    <span>Administrasi User</span>
+                </a>
+            </nav>
+            
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div class="avatar">
+                        <i data-lucide="user"></i>
+                    </div>
+                    <div class="details">
+                        <p class="name">Admin Utama</p>
+                        <p class="role">Superadmin</p>
+                    </div>
+                </div>
+                <button class="btn-logout" title="Keluar">
+                    <i data-lucide="log-out"></i>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main id="main-content" class="main-content">
+            <header class="topbar">
+                <button id="mobile-menu-btn" class="mobile-menu-btn">
+                    <i data-lucide="menu"></i>
+                </button>
+                <div class="topbar-title">
+                    <h1 id="page-title">Dashboard</h1>
+                </div>
+                <div class="topbar-actions" style="position: relative;">
+                    <div class="time-display" id="current-time">12:00:00</div>
+                    <button class="btn-icon" id="btn-notifications" title="Notifikasi">
+                        <i data-lucide="bell"></i>
+                        <span class="badge" id="notification-badge" style="display: none;">0</span>
+                    </button>
+                    
+                    <!-- Notification Dropdown -->
+                    <div id="notification-dropdown" class="notification-dropdown hidden">
+                        <div class="notification-header">
+                            <h3>Notifikasi</h3>
+                            <span class="badge" id="notification-count">0 Baru</span>
+                        </div>
+                        <div class="notification-body" id="notification-list">
+                            <!-- Injected dynamically -->
+                            <div class="notification-empty">
+                                <i data-lucide="bell-off"></i>
+                                <p>Tidak ada notifikasi baru</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </header>
+            
+            <div id="view-container" class="view-container">
+                <!-- Dynamic views will be injected here -->
+            </div>
+        </main>
+    </div>
+
+    <!-- JS Scripts (Standard scripts to avoid CORS on file://) -->
+    <script src="./js/store/store.js?v=13"></script>
+    <script src="./js/views/dashboard.js?v=13"></script>
+    <script src="./js/views/pos.js?v=13"></script>
+    <script src="./js/views/inventory.js?v=13"></script>
+    <script src="./js/views/members.js?v=13"></script>
+    <script src="./js/views/top.js?v=13"></script>
+    <script src="./js/views/finance.js?v=13"></script>
+    <script src="./js/views/purchases.js?v=13"></script>
+    <script src="./js/views/users.js?v=13"></script>
+    <script src="./js/auth.js?v=13"></script>
+    <script src="./js/app.js?v=13"></script>
+    <script>
+        // Initialize icons
+        lucide.createIcons();
+    </script>
+</body>
+</html>

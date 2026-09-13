@@ -1,0 +1,14 @@
+{
+  "name": "pos-aldo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "concurrently \"npm run backend\" \"npm run frontend\"",
+    "backend": "cd pos-backend && npm run dev",
+    "frontend": "serve pos-frontend -l 5000"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "serve": "^14.2.3"
+  }
+}
