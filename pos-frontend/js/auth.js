@@ -40,7 +40,7 @@ class Auth {
     }
 
     async handleLogin() {
-        const usernameInput = document.getElementById('login-username').value.trim();
+        const usernameInput = document.getElementById('login-username').value.trim().toLowerCase();
         const passwordInput = document.getElementById('login-password').value;
 
         // Reset error

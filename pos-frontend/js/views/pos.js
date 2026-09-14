@@ -3,6 +3,49 @@ let selectedMember = null;
 let discountPercent = 0;
 let pointsUsed = 0;
 
+function playSuccessSound() {
+    try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        
+        const ctx = new AudioContext();
+        
+        // Play first note (E5)
+        const osc1 = ctx.createOscillator();
+        const gain1 = ctx.createGain();
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(659.25, ctx.currentTime);
+        
+        gain1.gain.setValueAtTime(0, ctx.currentTime);
+        gain1.gain.linearRampToValueAtTime(0.3, ctx.currentTime + 0.02);
+        gain1.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.2);
+        
+        osc1.connect(gain1);
+        gain1.connect(ctx.destination);
+        
+        // Play second note (A5) slightly later
+        const osc2 = ctx.createOscillator();
+        const gain2 = ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(880.00, ctx.currentTime + 0.1);
+        
+        gain2.gain.setValueAtTime(0, ctx.currentTime + 0.1);
+        gain2.gain.linearRampToValueAtTime(0.3, ctx.currentTime + 0.12);
+        gain2.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+        
+        osc2.connect(gain2);
+        gain2.connect(ctx.destination);
+        
+        osc1.start(ctx.currentTime);
+        osc1.stop(ctx.currentTime + 0.2);
+        
+        osc2.start(ctx.currentTime + 0.1);
+        osc2.stop(ctx.currentTime + 0.4);
+    } catch (e) {
+        console.warn('Audio play failed:', e);
+    }
+}
+
 window.renderPOS = function renderPOS() {
     const store = window.store;
     // Reset state on render
@@ -200,10 +243,10 @@ window.renderPOS = function renderPOS() {
     const grid = container.querySelector('#product-grid');
     function renderProducts(items) {
         grid.innerHTML = items.map(item => `
-            <div class="product-card" data-id="${item.id}">
+            <div class="product-card ${item.stock <= 0 ? 'out-of-stock' : ''}" data-id="${item.id}">
                 <div class="d-flex justify-content-between w-100 mb-2">
                     <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-1" style="font-size: 0.65rem;">${item.unit || '-'}</span>
-                    <div class="stock" style="font-size:0.75rem; color:#64748b;">Stok: ${item.stock}</div>
+                    <div class="stock" style="font-size:0.75rem; ${item.stock <= 0 ? 'color: var(--color-danger-600); font-weight: bold;' : 'color:#64748b;'}">Stok: ${item.stock}</div>
                 </div>
                 <div class="name" title="${item.name}">${item.name}</div>
                 <div class="price">${window.formatCurrency(item.price)}</div>
@@ -235,19 +278,19 @@ window.renderPOS = function renderPOS() {
     // Cart Logic
     function addToCart(product) {
         if(product.stock <= 0) {
-            alert('Stok habis!');
+            window.showToast('Stok habis!', 'warning');
             return;
         }
         
         const existing = cart.find(item => item.id === product.id);
         if (existing) {
             if (existing.qty >= product.stock) {
-                alert('Melebihi stok tersedia');
+                window.showToast('Melebihi stok tersedia', 'warning');
                 return;
             }
             existing.qty += 1;
         } else {
-            cart.push({ ...product, qty: 1 });
+            cart.push({ ...product, qty: 1, customPrice: null, customTotal: null });
         }
         updateCartUI();
     }
@@ -259,14 +302,38 @@ window.renderPOS = function renderPOS() {
             cartContainer.innerHTML = '<div class="text-center text-muted p-4 mt-4">Keranjang masih kosong.</div>';
             container.querySelector('#btn-pay').disabled = true;
         } else {
-            cartContainer.innerHTML = cart.map((item, index) => `
+            const activePrice = (item) => item.customPrice !== null ? item.customPrice : item.price;
+
+            cartContainer.innerHTML = cart.map((item, index) => {
+                const usedPrice = activePrice(item);
+                const hasCustom = item.customPrice !== null && item.customPrice !== item.price;
+                const lineTotal = usedPrice * item.qty;
+                const hasCustomTotal = item.customTotal !== null && item.customTotal !== lineTotal;
+                const displayTotal = item.customTotal !== null ? item.customTotal : lineTotal;
+                return `
                 <div class="cart-item">
                     <div class="cart-item-details">
                         <div class="d-flex align-items-center gap-2 mb-1">
                             <div class="cart-item-name m-0">${item.name}</div>
                             <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-1" style="font-size: 0.65rem;">${item.unit || '-'}</span>
                         </div>
-                        <div class="cart-item-price">${window.formatCurrency(item.price)} / ${item.unit || 'unit'}</div>
+                        <div class="cart-item-price d-flex align-items-center gap-2">
+                            <span class="price-display" data-index="${index}">
+                                ${hasCustom ? `<span style="text-decoration:line-through;color:var(--color-slate-400);font-size:0.7rem;">${window.formatCurrency(item.price)}</span> ` : ''}
+                                <span style="${hasCustom ? 'color:var(--color-primary-600);font-weight:600;' : ''}">${window.formatCurrency(usedPrice)}</span>
+                                / ${item.unit || 'unit'}
+                            </span>
+                            <button class="btn-edit-price" data-index="${index}" title="Edit harga satuan" style="background:none;border:none;cursor:pointer;padding:2px;color:var(--color-primary-500);display:flex;align-items:center;">
+                                <i data-lucide="pencil" style="width:13px;height:13px"></i>
+                            </button>
+                        </div>
+                        <div class="price-edit-row hidden" data-edit-index="${index}" style="margin-top:4px;">
+                            <div class="d-flex align-items-center gap-2">
+                                <input type="text" inputmode="numeric" class="form-control input-edit-price" data-index="${index}" value="${usedPrice}" style="width:100px;height:26px;padding:2px 6px;font-size:12px;">
+                                <button class="btn btn-primary btn-sm btn-confirm-price" data-index="${index}" style="font-size:11px;padding:2px 8px;height:26px;">OK</button>
+                                <button class="btn btn-secondary btn-sm btn-reset-price" data-index="${index}" style="font-size:11px;padding:2px 8px;height:26px;">Reset</button>
+                            </div>
+                        </div>
                         <div class="cart-item-qty">
                             <button class="qty-btn btn-minus" data-index="${index}"><i data-lucide="minus" style="width:14px;height:14px"></i></button>
                             <input type="text" class="qty-input" value="${item.qty}" readonly>
@@ -274,11 +341,27 @@ window.renderPOS = function renderPOS() {
                         </div>
                     </div>
                     <div class="cart-item-total">
-                        <span>${window.formatCurrency(item.price * item.qty)}</span>
+                        <div class="d-flex align-items-center gap-1">
+                            <div>
+                                ${hasCustomTotal ? `<span style="text-decoration:line-through;color:var(--color-slate-400);font-size:0.7rem;display:block;">${window.formatCurrency(lineTotal)}</span>` : ''}
+                                <span style="${hasCustomTotal ? 'color:var(--color-primary-600);font-weight:600;' : ''}">${window.formatCurrency(displayTotal)}</span>
+                            </div>
+                            <button class="btn-edit-total" data-index="${index}" title="Edit total item" style="background:none;border:none;cursor:pointer;padding:2px;color:var(--color-primary-500);display:flex;align-items:center;">
+                                <i data-lucide="pencil" style="width:12px;height:12px"></i>
+                            </button>
+                        </div>
+                        <div class="total-edit-row hidden" data-total-edit-index="${index}" style="margin-top:4px;">
+                            <div class="d-flex align-items-center gap-1">
+                                <input type="text" inputmode="numeric" class="form-control input-edit-total" data-index="${index}" value="${displayTotal}" style="width:90px;height:24px;padding:2px 4px;font-size:11px;">
+                                <button class="btn btn-primary btn-sm btn-confirm-total" data-index="${index}" style="font-size:10px;padding:1px 6px;height:24px;">OK</button>
+                                <button class="btn btn-secondary btn-sm btn-reset-total" data-index="${index}" style="font-size:10px;padding:1px 6px;height:24px;">X</button>
+                            </div>
+                        </div>
                         <button class="btn-remove" data-index="${index}"><i data-lucide="trash"></i></button>
                     </div>
                 </div>
-            `).join('');
+            `;
+            }).join('');
             
             container.querySelector('#btn-pay').disabled = false;
         }
@@ -289,6 +372,7 @@ window.renderPOS = function renderPOS() {
                 const idx = btn.getAttribute('data-index');
                 if (cart[idx].qty > 1) {
                     cart[idx].qty -= 1;
+                    cart[idx].customTotal = null; // reset custom total when qty changes
                 } else {
                     cart.splice(idx, 1);
                 }
@@ -302,9 +386,10 @@ window.renderPOS = function renderPOS() {
                 const product = inventory.find(p => p.id === cart[idx].id);
                 if (cart[idx].qty < product.stock) {
                     cart[idx].qty += 1;
+                    cart[idx].customTotal = null; // reset custom total when qty changes
                     updateCartUI();
                 } else {
-                    alert('Melebihi stok tersedia');
+                    window.showToast('Melebihi stok tersedia', 'warning');
                 }
             });
         });
@@ -316,6 +401,107 @@ window.renderPOS = function renderPOS() {
             });
         });
 
+        // Price edit toggle
+        cartContainer.querySelectorAll('.btn-edit-price').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const idx = btn.getAttribute('data-index');
+                const editRow = cartContainer.querySelector(`.price-edit-row[data-edit-index="${idx}"]`);
+                editRow.classList.toggle('hidden');
+                if (!editRow.classList.contains('hidden')) {
+                    const input = editRow.querySelector('.input-edit-price');
+                    input.focus();
+                    input.select();
+                }
+            });
+        });
+
+        // Price confirm
+        cartContainer.querySelectorAll('.btn-confirm-price').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const idx = parseInt(btn.getAttribute('data-index'));
+                const input = cartContainer.querySelector(`.input-edit-price[data-index="${idx}"]`);
+                const newPrice = parseInt(input.value.replace(/[^0-9]/g, '')) || 0;
+                if (newPrice <= 0) {
+                    window.showToast('Harga harus lebih dari 0', 'warning');
+                    return;
+                }
+                cart[idx].customPrice = newPrice;
+                window.showToast(`Harga ${cart[idx].name} diubah menjadi ${window.formatCurrency(newPrice)}`, 'success');
+                updateCartUI();
+            });
+        });
+
+        // Price reset
+        cartContainer.querySelectorAll('.btn-reset-price').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const idx = parseInt(btn.getAttribute('data-index'));
+                cart[idx].customPrice = null;
+                window.showToast(`Harga ${cart[idx].name} dikembalikan ke harga normal`, 'success');
+                updateCartUI();
+            });
+        });
+
+        // Enter key on price input
+        cartContainer.querySelectorAll('.input-edit-price').forEach(input => {
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    const idx = input.getAttribute('data-index');
+                    cartContainer.querySelector(`.btn-confirm-price[data-index="${idx}"]`).click();
+                }
+            });
+        });
+
+        // Total edit toggle
+        cartContainer.querySelectorAll('.btn-edit-total').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const idx = btn.getAttribute('data-index');
+                const editRow = cartContainer.querySelector(`.total-edit-row[data-total-edit-index="${idx}"]`);
+                editRow.classList.toggle('hidden');
+                if (!editRow.classList.contains('hidden')) {
+                    const input = editRow.querySelector('.input-edit-total');
+                    input.focus();
+                    input.select();
+                }
+            });
+        });
+
+        // Total confirm
+        cartContainer.querySelectorAll('.btn-confirm-total').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const idx = parseInt(btn.getAttribute('data-index'));
+                const input = cartContainer.querySelector(`.input-edit-total[data-index="${idx}"]`);
+                const newTotal = parseInt(input.value.replace(/[^0-9]/g, '')) || 0;
+                if (newTotal <= 0) {
+                    window.showToast('Total harus lebih dari 0', 'warning');
+                    return;
+                }
+                cart[idx].customTotal = newTotal;
+                cart[idx].customPrice = null; // reset per-unit custom price since total overrides
+                window.showToast(`Total ${cart[idx].name} diubah menjadi ${window.formatCurrency(newTotal)}`, 'success');
+                updateCartUI();
+            });
+        });
+
+        // Total reset
+        cartContainer.querySelectorAll('.btn-reset-total').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const idx = parseInt(btn.getAttribute('data-index'));
+                cart[idx].customTotal = null;
+                window.showToast(`Total ${cart[idx].name} dikembalikan ke harga normal`, 'success');
+                updateCartUI();
+            });
+        });
+
+        // Enter key on total input
+        cartContainer.querySelectorAll('.input-edit-total').forEach(input => {
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    const idx = input.getAttribute('data-index');
+                    cartContainer.querySelector(`.btn-confirm-total[data-index="${idx}"]`).click();
+                }
+            });
+        });
+
         // Re-render icons inside cart
         if (window.lucide) window.lucide.createIcons({ root: cartContainer });
         
@@ -323,7 +509,12 @@ window.renderPOS = function renderPOS() {
     }
 
     function calculateTotal() {
-        const subtotal = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
+        const getLineTotal = (item) => {
+            if (item.customTotal !== null) return item.customTotal;
+            const unitPrice = item.customPrice !== null ? item.customPrice : item.price;
+            return unitPrice * item.qty;
+        };
+        const subtotal = cart.reduce((sum, item) => sum + getLineTotal(item), 0);
         const discountAmount = subtotal * (discountPercent / 100);
         let currentTotal = subtotal - discountAmount;
 
@@ -415,7 +606,12 @@ window.renderPOS = function renderPOS() {
     });
 
     container.querySelector('#btn-use-max-points').addEventListener('click', () => {
-        const subtotal = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
+        const getLineTot = (i) => {
+            if (i.customTotal !== null) return i.customTotal;
+            const up = i.customPrice !== null ? i.customPrice : i.price;
+            return up * i.qty;
+        };
+        const subtotal = cart.reduce((sum, item) => sum + getLineTot(item), 0);
         const discountAmount = subtotal * (discountPercent / 100);
         const totalBeforePoints = subtotal - discountAmount;
         if (selectedMember) {
@@ -601,7 +797,13 @@ window.renderPOS = function renderPOS() {
 
     btnConfirmPayment.addEventListener('click', async () => {
         const total = calculateTotal();
-        const discountAmount = (cart.reduce((s, i) => s + (i.price * i.qty), 0)) * (discountPercent/100);
+        const getLineTot = (i) => {
+            if (i.customTotal !== null) return i.customTotal;
+            const up = i.customPrice !== null ? i.customPrice : i.price;
+            return up * i.qty;
+        };
+        const subtotal = cart.reduce((s, i) => s + getLineTot(i), 0);
+        const discountAmount = subtotal * (discountPercent/100);
         
         // Calculate earned points (0.5% of total, if total >= 100000, for regular members only)
         let earned = 0;
@@ -609,9 +811,17 @@ window.renderPOS = function renderPOS() {
             earned = Math.floor(total * 0.005);
         }
 
-        // Prepare Transaction
+        // Prepare Transaction - compute effective price per item
+        const txItems = cart.map(item => {
+            let effectivePrice = item.customPrice !== null ? item.customPrice : item.price;
+            // If customTotal is set, derive an effective unit price for the backend
+            if (item.customTotal !== null) {
+                effectivePrice = Math.round(item.customTotal / item.qty);
+            }
+            return { ...item, price: effectivePrice };
+        });
         const tx = {
-            items: [...cart],
+            items: txItems,
             total: total,
             discount: discountAmount,
             pointsUsed: pointsUsed,
@@ -631,7 +841,7 @@ window.renderPOS = function renderPOS() {
             if (!savedTx) throw new Error("Gagal menyimpan transaksi (Response kosong)");
             if (savedTx.error) throw new Error(savedTx.error);
         } catch(e) {
-            alert('Kesalahan dari server: ' + e.message);
+            window.showToast('Kesalahan dari server: ' + e.message, 'error');
             return;
         }
 
@@ -660,12 +870,12 @@ window.renderPOS = function renderPOS() {
             `;
         });
         
-        const subtotal = tx.items.reduce((s, i) => s + (i.price * i.qty), 0);
+        const receiptSubtotal = tx.items.reduce((s, i) => s + (i.price * i.qty), 0);
         receiptHTML += `
             </table>
             <div style="border-top: 1px dashed #ccc; margin: 8px 0;"></div>
             <table style="width: 100%; font-size: 12px;">
-                <tr><td>Subtotal</td><td style="text-align: right;">${window.formatCurrency(subtotal)}</td></tr>
+                <tr><td>Subtotal</td><td style="text-align: right;">${window.formatCurrency(receiptSubtotal)}</td></tr>
         `;
         
         if (tx.discount > 0) {
@@ -713,6 +923,9 @@ window.renderPOS = function renderPOS() {
         `;
         document.body.appendChild(overlay);
         if(window.lucide) window.lucide.createIcons({root: overlay});
+        
+        // Play success sound
+        playSuccessSound();
         
         setTimeout(() => overlay.classList.add('active'), 10);
         

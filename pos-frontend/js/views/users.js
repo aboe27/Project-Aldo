@@ -162,6 +162,9 @@ window.renderUsers = function renderUsers() {
                             <label class="d-flex align-items-center gap-2">
                                 <input type="checkbox" value="users" class="perm-checkbox"> Administrasi User & Role
                             </label>
+                            <label class="d-flex align-items-center gap-2">
+                                <input type="checkbox" value="settings" class="perm-checkbox"> System Setting
+                            </label>
                         </div>
                     </div>
                 </div>

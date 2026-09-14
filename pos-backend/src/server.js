@@ -35,6 +35,45 @@ async function initDb() {
 initDb();
 
 // -------------------------------------------------------------
+// SYSTEM SETTINGS HELPER
+// -------------------------------------------------------------
+async function getSetting(key, fallback = '') {
+  const row = await prisma.systemSetting.findUnique({ where: { key } });
+  return row ? row.value : fallback;
+}
+
+async function setSetting(key, value) {
+  await prisma.systemSetting.upsert({
+    where: { key },
+    update: { value: String(value) },
+    create: { id: key, key, value: String(value) }
+  });
+}
+
+// -------------------------------------------------------------
+// WHATSAPP NOTIFICATION
+// -------------------------------------------------------------
+async function sendWhatsAppNotification(productName, remainingStock) {
+  const enabled = await getSetting('wa_enabled', 'false');
+  if (enabled !== 'true') return;
+
+  const apiKey = await getSetting('wa_api_key');
+  const phone = await getSetting('wa_phone');
+  if (!apiKey || !phone) return;
+
+  const text = `*Peringatan Stok Menipis!*%0ABarang: ${encodeURIComponent(productName)}%0ASisa Stok: ${remainingStock}`;
+  const url = `https://api.callmebot.com/whatsapp.php?phone=${phone}&text=${text}&apikey=${apiKey}`;
+  
+  try {
+    const res = await fetch(url);
+    if (!res.ok) console.error('Gagal mengirim WA. Status:', res.status);
+    else console.log('Notifikasi WA berhasil dikirim untuk', productName);
+  } catch (error) {
+    console.error('Error saat mengirim pesan WA:', error.message);
+  }
+}
+
+// -------------------------------------------------------------
 // AUTH
 // -------------------------------------------------------------
 app.post('/api/auth/login', async (req, res) => {
@@ -328,15 +367,13 @@ app.post('/api/top/:id/settle', async (req, res) => {
 // TRANSACTIONS
 // -------------------------------------------------------------
 async function generateNextTransactionRef() {
-  const transactions = await prisma.transaction.findMany({ select: { reference: true } });
-  let maxId = 0;
-  for (const t of transactions) {
-    if (t.reference && t.reference.startsWith('INV-')) {
-      const num = parseInt(t.reference.substring(4), 10);
-      if (!isNaN(num) && num > maxId) maxId = num;
-    }
-  }
-  return `INV-${(maxId + 1).toString().padStart(5, '0')}`;
+  const date = new Date();
+  const yyyymmdd = date.getFullYear().toString() + 
+                   (date.getMonth() + 1).toString().padStart(2, '0') + 
+                   date.getDate().toString().padStart(2, '0');
+  // Generate 4 random uppercase alphanumeric characters
+  const randomStr = Math.random().toString(36).substring(2, 6).toUpperCase();
+  return `INV-${yyyymmdd}-${randomStr}`;
 }
 
 app.get('/api/transactions', async (req, res) => {
@@ -351,12 +388,20 @@ app.post('/api/transactions', async (req, res) => {
   try {
       const { total, discount, method, memberId, pointsUsed, pointsEarned, isTop, items } = req.body;
       
-      // 1. Reduce Stock
+      // 1. Reduce Stock and Check Threshold
+      const thresholdStr = await getSetting('wa_threshold', '5');
+      const threshold = parseInt(thresholdStr) || 5;
       for (let item of items) {
-        await prisma.product.update({
+        const updatedProduct = await prisma.product.update({
           where: { id: item.id },
           data: { stock: { decrement: item.qty } }
         });
+        
+        // Trigger WA Notification if stock drops below threshold
+        if (updatedProduct.stock <= threshold && (updatedProduct.stock + item.qty) > threshold) {
+          // Fire and forget (don't await) so it doesn't block transaction response
+          sendWhatsAppNotification(updatedProduct.name, updatedProduct.stock);
+        }
       }
 
       let finance = await prisma.finance.findFirst();
@@ -546,6 +591,49 @@ app.get('/api/finance', async (req, res) => {
   });
 });
 
+
+// -------------------------------------------------------------
+// SYSTEM SETTINGS API
+// -------------------------------------------------------------
+app.get('/api/settings', async (req, res) => {
+  const allSettings = await prisma.systemSetting.findMany();
+  const result = {};
+  allSettings.forEach(s => { result[s.key] = s.value; });
+  // Return defaults for keys that don't exist yet
+  if (!result.wa_enabled) result.wa_enabled = 'false';
+  if (!result.wa_phone) result.wa_phone = '';
+  if (!result.wa_api_key) result.wa_api_key = '';
+  if (!result.wa_threshold) result.wa_threshold = '5';
+  res.json(result);
+});
+
+app.put('/api/settings', async (req, res) => {
+  const settings = req.body; // { key: value, key: value, ... }
+  for (const [key, value] of Object.entries(settings)) {
+    await setSetting(key, value);
+  }
+  res.json({ success: true });
+});
+
+app.post('/api/settings/test-wa', async (req, res) => {
+  const apiKey = await getSetting('wa_api_key');
+  const phone = await getSetting('wa_phone');
+  if (!apiKey || !phone) return res.status(400).json({ error: 'Nomor WA atau API Key belum diisi!' });
+
+  const text = `*Tes Notifikasi ALDO PLASTIK*%0APesan ini menunjukkan bahwa koneksi WhatsApp Anda berhasil!`;
+  const url = `https://api.callmebot.com/whatsapp.php?phone=${phone}&text=${text}&apikey=${apiKey}`;
+  
+  try {
+    const result = await fetch(url);
+    if (result.ok) {
+      res.json({ success: true, message: 'Pesan tes berhasil dikirim!' });
+    } else {
+      res.status(400).json({ error: 'Gagal mengirim. Cek API Key dan Nomor WA Anda.' });
+    }
+  } catch (error) {
+    res.status(500).json({ error: 'Koneksi gagal: ' + error.message });
+  }
+});
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {

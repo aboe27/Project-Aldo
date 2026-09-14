@@ -8,6 +8,7 @@ const routes = {
     '/purchases': { title: 'Pembelian Supplier', render: () => window.renderPurchases() },
     '/finance': { title: 'Keuangan & Laporan', render: () => window.renderFinance() },
     '/users': { title: 'Administrasi User', render: () => window.renderUsers() },
+    '/settings': { title: 'System Setting', render: () => window.renderSettings() },
 };
 
 function formatCurrency(amount) {
@@ -128,7 +129,7 @@ class App {
             
             this.navItems.forEach(item => {
                 const route = item.getAttribute('data-route').replace('/', '');
-                if (isSuperadmin || perms.includes(route)) {
+                if (isSuperadmin || route === 'dashboard' || perms.includes(route)) {
                     item.style.display = 'flex';
                 } else {
                     item.style.display = 'none';
