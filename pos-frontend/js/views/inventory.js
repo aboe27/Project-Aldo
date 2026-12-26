@@ -34,6 +34,7 @@ window.renderInventory = function renderInventory() {
                             <th>Stok</th>
                             <th>Harga Modal</th>
                             <th>Harga Jual</th>
+                            <th title="(Harga jual - harga modal) / harga jual">Margin</th>
                             <th>Aksi</th>
                         </tr>
                     </thead>
@@ -134,6 +135,8 @@ window.renderInventory = function renderInventory() {
                             <select class="form-control" id="item-unit">
                                 <option value="Pcs">Pcs</option>
                                 <option value="Dus">Dus</option>
+                                <option value="Pak">Pak</option>
+                                <option value="Ikat">Ikat</option>
                             </select>
                         </div>
                         <div class="form-group flex-1 mb-0">
@@ -224,6 +227,14 @@ window.renderInventory = function renderInventory() {
         }
     }
 
+    // Margin = bagian laba dari harga jual; merah kalau dijual sama dengan atau di bawah modal
+    function marginBadge(item) {
+        if (!item.price) return '-';
+        const margin = (item.price - (item.cost || 0)) / item.price * 100;
+        const text = margin.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        return `<span class="status-badge ${margin > 0 ? 'success' : 'danger'}">${text}%</span>`;
+    }
+
     function renderCurrentPage() {
         const start = (currentPage - 1) * itemsPerPage;
         const end = start + itemsPerPage;
@@ -231,11 +242,11 @@ window.renderInventory = function renderInventory() {
 
         try {
             if (pageItems.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Tidak ada data barang.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">Tidak ada data barang.</td></tr>';
             } else {
                 tbody.innerHTML = pageItems.map(item => `
                     <tr>
-                        <td class="text-muted text-sm text-semibold">${esc(item.code || '')}</td>
+                        <td class="text-muted text-sm text-semibold" style="white-space: nowrap;">${esc(item.code || '')}</td>
                         <td class="text-semibold">${esc(item.name || '')}</td>
                         <td><span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'}">${esc(item.unit || '-')}</span></td>
                         <td>
@@ -243,6 +254,7 @@ window.renderInventory = function renderInventory() {
                         </td>
                         <td class="currency-text">${window.formatCurrency(item.cost || 0)}</td>
                         <td class="currency-text text-primary-600">${window.formatCurrency(item.price || 0)}</td>
+                        <td>${marginBadge(item)}</td>
                         <td>
                             <div class="d-flex gap-2">
                                 <button class="btn btn-success btn-sm btn-restock" data-id="${item.id}" title="Restock Barang"><i data-lucide="package-plus"></i></button>
@@ -256,7 +268,7 @@ window.renderInventory = function renderInventory() {
             }
         } catch (e) {
             console.error('Error rendering rows:', e);
-            tbody.innerHTML = `<tr><td colspan="7" class="text-danger">Error memuat data: ${esc(e.message)}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8" class="text-danger">Error memuat data: ${esc(e.message)}</td></tr>`;
         }
 
         // Attach Split Events
