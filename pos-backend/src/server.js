@@ -550,8 +550,7 @@ app.post('/api/top/:id/settle', allow('top'), async (req, res) => {
 // -------------------------------------------------------------
 // TRANSACTIONS
 // -------------------------------------------------------------
-async function generateNextTransactionRef() {
-  const date = new Date();
+async function generateNextTransactionRef(date = new Date()) {
   const yyyymmdd = date.getFullYear().toString() + 
                    (date.getMonth() + 1).toString().padStart(2, '0') + 
                    date.getDate().toString().padStart(2, '0');
@@ -907,16 +906,51 @@ app.delete('/api/salaries/:id', allow('employees'), async (req, res) => {
 // -------------------------------------------------------------
 // OPERATIONAL COSTS
 // -------------------------------------------------------------
+// Barang toko yang dipakai sendiri: stok berkurang, tercatat sebagai penjualan dengan harga jual,
+// dan sebagai biaya dengan nominal yang sama. Id biaya = id transaksinya, supaya bisa dihapus bersama.
+async function useOwnGoods(db, { productId, qty, note, date, cashier }) {
+  const found = await db.product.findUnique({ where: { id: productId } });
+  if (!found) throw new RequestError('Barang tidak ditemukan');
+  if (found.price <= 0) throw new RequestError(`Harga jual ${found.name} belum diisi`);
+  const { count } = await db.product.updateMany({
+    where: { id: productId, stock: { gte: qty } },
+    data: { stock: { decrement: qty } }
+  });
+  if (count === 0) throw new RequestError(`Stok ${found.name} tidak cukup, tersisa ${found.stock} ${found.unit}`);
+
+  const product = await db.product.findUnique({ where: { id: productId } });
+  const total = product.price * qty;
+  const trx = await db.transaction.create({
+    data: {
+      reference: await generateNextTransactionRef(date),
+      total, method: 'OPERASIONAL', cashier, date,
+      items: { create: [{ productId, name: product.name, qty, price: product.price, cost: product.cost }] }
+    }
+  });
+  const label = `${product.name} (${qty} ${product.unit})`;
+  const cost = await db.operationalCost.create({
+    data: { id: trx.id, category: 'BARANG', amount: total, note: note ? `${label} - ${note}` : label, date }
+  });
+  await addFinance(db, { income: total, expense: total });
+  return { cost, product };
+}
+
 app.get('/api/costs', allow('finance'), async (req, res) => {
   res.json(await prisma.operationalCost.findMany({ orderBy: { date: 'desc' } }));
 });
 
 app.post('/api/costs', allow('finance'), async (req, res) => {
   try {
-    const { category, amount, date } = req.body;
+    const { category, amount, date, productId, qty } = req.body;
+    const ownGoods = category === 'BARANG';
     const note = String(req.body.note || '').trim();
-    if (!['LISTRIK', 'AIR', 'WIFI', 'LAINNYA'].includes(category)) throw new RequestError('Jenis biaya tidak valid');
-    if (!Number.isInteger(amount) || amount <= 0) throw new RequestError('Nominal biaya tidak valid');
+    if (!['LISTRIK', 'AIR', 'WIFI', 'BARANG', 'LAINNYA'].includes(category)) throw new RequestError('Jenis biaya tidak valid');
+    if (ownGoods) {
+      if (typeof productId !== 'string' || !productId) throw new RequestError('Pilih barang yang dipakai');
+      if (!Number.isInteger(qty) || qty <= 0) throw new RequestError('Jumlah barang tidak valid');
+    } else if (!Number.isInteger(amount) || amount <= 0) {
+      throw new RequestError('Nominal biaya tidak valid');
+    }
     if (category === 'LAINNYA' && !note) throw new RequestError('Isi keterangan untuk biaya lainnya');
     if (!isDate(date)) throw new RequestError('Tanggal bayar tidak valid');
 
@@ -926,12 +960,14 @@ app.post('/api/costs', allow('finance'), async (req, res) => {
     if (paidAt.toDateString() === now.toDateString()) paidAt = now;
     if (paidAt > now) throw new RequestError('Tanggal bayar tidak boleh di masa depan');
 
-    const cost = await prisma.$transaction(async (db) => {
+    const { cost, product } = await prisma.$transaction(async (db) => {
+      if (ownGoods) return useOwnGoods(db, { productId, qty, note, date: paidAt, cashier: req.user.name });
       const saved = await db.operationalCost.create({ data: { category, amount, note, date: paidAt } });
       await addFinance(db, { expense: amount });
-      return saved;
+      return { cost: saved };
     });
     res.json(cost);
+    if (product) notifyLowStock([product]).catch(e => console.error('Gagal memproses notifikasi stok:', e.message));
   } catch (error) {
     sendError(res, 'COST', error);
   }
@@ -943,7 +979,16 @@ app.delete('/api/costs/:id', allow('finance'), async (req, res) => {
       const cost = await db.operationalCost.findUnique({ where: { id: req.params.id } });
       if (!cost) throw new RequestError('Biaya tidak ditemukan');
       await db.operationalCost.delete({ where: { id: cost.id } });
-      await addFinance(db, { expense: -cost.amount });
+      let income = 0;
+      if (cost.category === 'BARANG') {
+        // Batalkan juga penjualannya dan kembalikan stoknya
+        const trx = await db.transaction.delete({ where: { id: cost.id }, include: { items: true } });
+        for (const item of trx.items) {
+          await db.product.updateMany({ where: { id: item.productId }, data: { stock: { increment: item.qty } } });
+        }
+        income = -trx.total;
+      }
+      await addFinance(db, { income, expense: -cost.amount });
     });
     res.json({ success: true });
   } catch (error) {

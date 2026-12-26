@@ -1,6 +1,6 @@
 window.renderFinance = function renderFinance() {
     const store = window.store;
-    const transactions = store.getTransactions();
+    let transactions = store.getTransactions();
     const finance = store.getFinance(); // Gets today's stats from our mock store
     const topCustomers = store.data.topCustomers || [];
     const totalDebt = topCustomers.reduce((sum, c) => sum + c.debt, 0);
@@ -8,9 +8,7 @@ window.renderFinance = function renderFinance() {
     const supplierDebt = purchases.reduce((sum, p) => sum + store.getPurchaseDebt(p), 0);
     
     // Nilai stok saat ini; stok minus dihitung 0
-    const inventory = store.getInventory();
-    const assetValue = inventory.reduce((sum, p) => sum + Math.max(p.stock, 0) * p.cost, 0);
-    const assetSaleValue = inventory.reduce((sum, p) => sum + Math.max(p.stock, 0) * p.price, 0);
+    const stockValue = key => store.getInventory().reduce((sum, p) => sum + Math.max(p.stock, 0) * p[key], 0);
     const currentDate = new Date();
     let currentFilterType = 'month';
     let selectedMonth = currentDate.getMonth();
@@ -21,7 +19,8 @@ window.renderFinance = function renderFinance() {
     const itemsPerPage = 20;
     let filteredTransactions = [];
 
-    const costCategories = { LISTRIK: 'Listrik', AIR: 'Air', WIFI: 'WiFi', LAINNYA: 'Lainnya' };
+    const costCategories = { LISTRIK: 'Listrik', AIR: 'Air', WIFI: 'WiFi', BARANG: 'Barang Dipakai Sendiri', LAINNYA: 'Lainnya' };
+    const ownGoodsRemark = 'Dipakai untuk operational';
     const costCard = (id, title, icon, color) => `
                 <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
                     <div class="stat-icon ${color}">
@@ -128,6 +127,7 @@ window.renderFinance = function renderFinance() {
                 ${costCard('stat-cost-LISTRIK', 'Listrik', 'zap', 'warning')}
                 ${costCard('stat-cost-AIR', 'Air', 'droplets', 'primary')}
                 ${costCard('stat-cost-WIFI', 'WiFi', 'wifi', 'success')}
+                ${costCard('stat-cost-BARANG', 'Barang Dipakai Sendiri', 'package-open', 'primary')}
                 ${costCard('stat-cost-LAINNYA', 'Lainnya', 'ellipsis', 'warning')}
             </div>
             <div class="table-responsive">
@@ -177,7 +177,7 @@ window.renderFinance = function renderFinance() {
                     </div>
                     <div class="stat-details">
                         <h3>Total Aset (Harga Modal)</h3>
-                        <div class="value" id="stat-asset">${window.formatCurrency(assetValue)}</div>
+                        <div class="value" id="stat-asset">Rp 0</div>
                     </div>
                 </div>
 
@@ -187,7 +187,7 @@ window.renderFinance = function renderFinance() {
                     </div>
                     <div class="stat-details">
                         <h3>Total Jika Semua Terjual (Harga Jual)</h3>
-                        <div class="value" id="stat-asset-sale">${window.formatCurrency(assetSaleValue)}</div>
+                        <div class="value" id="stat-asset-sale">Rp 0</div>
                     </div>
                 </div>
 
@@ -197,7 +197,7 @@ window.renderFinance = function renderFinance() {
                     </div>
                     <div class="stat-details">
                         <h3>Total Margin Jika Semua Terjual</h3>
-                        <div class="value" id="stat-asset-margin">${window.formatCurrency(assetSaleValue - assetValue)}</div>
+                        <div class="value" id="stat-asset-margin">Rp 0</div>
                     </div>
                 </div>
             </div>
@@ -261,12 +261,12 @@ window.renderFinance = function renderFinance() {
         
         <!-- Tambah Biaya Operasional -->
         <div class="modal-overlay" id="cost-modal">
-            <div class="modal">
+            <div class="modal" style="max-height: 100vh; display: flex; flex-direction: column;">
                 <div class="modal-header">
                     <h3 class="modal-title">Tambah Biaya Operasional</h3>
                     <button class="btn-close" id="btn-close-cost"><i data-lucide="x"></i></button>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body" style="overflow-y: auto;">
                     <div class="form-group">
                         <label class="form-label" for="cost-category">Jenis Biaya</label>
                         <select class="form-control" id="cost-category">
@@ -274,16 +274,28 @@ window.renderFinance = function renderFinance() {
                         </select>
                         <small class="text-muted">Gaji karyawan dicatat lewat menu Karyawan & Gaji.</small>
                     </div>
+                    <div id="cost-goods" style="display: none;">
+                        <div class="form-group">
+                            <label class="form-label" for="cost-search">Barang dari Inventaris</label>
+                            <input type="text" class="form-control mb-2" id="cost-search" placeholder="Cari nama atau kode barang..." autocomplete="off">
+                            <select class="form-control" id="cost-product" aria-label="Pilih barang"></select>
+                            <small class="text-muted" id="cost-product-info"></small>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="cost-qty">Jumlah Dipakai</label>
+                            <input type="number" inputmode="numeric" min="1" step="1" class="form-control" id="cost-qty">
+                        </div>
+                    </div>
                     <div class="form-group">
                         <label class="form-label" for="cost-amount">Nominal (Rp)</label>
                         <input type="text" inputmode="numeric" class="form-control form-control-lg" id="cost-amount" placeholder="0">
                     </div>
                     <div class="form-group">
-                        <label class="form-label" for="cost-date">Tanggal Bayar</label>
+                        <label class="form-label" for="cost-date" id="cost-date-label">Tanggal Bayar</label>
                         <input type="date" class="form-control" id="cost-date">
                     </div>
                     <div class="form-group">
-                        <label class="form-label" for="cost-note">Keterangan (wajib untuk Lainnya)</label>
+                        <label class="form-label" for="cost-note" id="cost-note-label">Keterangan</label>
                         <input type="text" class="form-control" id="cost-note" placeholder="Contoh: Sewa toko, tagihan bulan Desember">
                     </div>
                 </div>
@@ -335,7 +347,7 @@ window.renderFinance = function renderFinance() {
             <tr>
                 <td class="text-muted">${new Date(item.date).toLocaleString('id-ID')}</td>
                 <td class="text-semibold text-sm">${esc(item.reference || item.id)}</td>
-                <td><span class="status-badge ${item.method === 'CASH' ? 'success' : 'info'}">${esc(item.method)}</span></td>
+                <td><span class="status-badge ${item.method === 'CASH' ? 'success' : 'info'}">${esc(item.method)}</span>${item.method === 'OPERASIONAL' ? `<div class="text-sm text-muted">${ownGoodsRemark}</div>` : ''}</td>
                 <td class="text-danger">-${window.formatCurrency(item.discount || 0)}</td>
                 <td class="currency-text text-semibold">${window.formatCurrency(item.total)}</td>
                 <td>
@@ -464,6 +476,7 @@ window.renderFinance = function renderFinance() {
                     <td style="font-weight: bold; font-size: 14px; text-align: right; padding-top: 8px;">${window.formatCurrency(tx.total)}</td>
                 </tr>
                 <tr><td style="padding-top: 8px;">Metode: ${esc(tx.method)}</td><td></td></tr>
+                ${tx.method === 'OPERASIONAL' ? `<tr><td colspan="2">Remark: ${ownGoodsRemark}</td></tr>` : ''}
             </table>
             <div style="border-top: 1px dashed #ccc; margin: 8px 0; padding-top: 8px; text-align: center; font-size: 12px;">
                 <p style="margin:0;">Terima Kasih</p>
@@ -596,10 +609,10 @@ window.renderFinance = function renderFinance() {
 
         costTbody.querySelectorAll('.btn-delete-cost').forEach(btn => btn.addEventListener('click', () => window.runOnce(btn, async () => {
             const cost = costs.find(c => c.id === btn.dataset.id);
-            if (!confirm(`Hapus biaya ${costCategories[cost.category]} sebesar ${window.formatCurrency(cost.amount)}?`)) return;
+            const extra = cost.category === 'BARANG' ? ' Penjualannya ikut dihapus dan stok barang dikembalikan.' : '';
+            if (!confirm(`Hapus biaya ${costCategories[cost.category]} sebesar ${window.formatCurrency(cost.amount)}?${extra}`)) return;
             await store.deleteCost(cost.id);
-            renderCosts();
-            renderCompareChart();
+            refreshReport();
             window.showToast('Biaya dihapus!', 'success');
         })));
         if (window.lucide) window.lucide.createIcons({ root: costTbody });
@@ -740,11 +753,59 @@ window.renderFinance = function renderFinance() {
         costAmount.value = readCostAmount() ? readCostAmount().toLocaleString('id-ID') : '';
     });
 
+    // Biaya "Barang Dipakai Sendiri": pilih barang dan jumlahnya, nominal dihitung dari harga jual
+    const costCategory = container.querySelector('#cost-category');
+    const costSearch = container.querySelector('#cost-search');
+    const costProduct = container.querySelector('#cost-product');
+    const costQty = container.querySelector('#cost-qty');
+    const isOwnGoods = () => costCategory.value === 'BARANG';
+    const pickedProduct = () => store.getInventory().find(p => p.id === costProduct.value);
+
+    function fillCostProducts() {
+        const keyword = costSearch.value.trim().toLowerCase();
+        const items = store.getInventory()
+            .filter(p => p.stock > 0 && `${p.name} ${p.code}`.toLowerCase().includes(keyword))
+            .sort((a, b) => a.name.localeCompare(b.name));
+        const selected = costProduct.value;
+        costProduct.innerHTML = `<option value="">${items.length ? `Pilih barang (${items.length})` : 'Barang tidak ditemukan atau stok habis'}</option>`
+            + items.map(p => `<option value="${p.id}">${esc(p.name)} - ${window.formatCurrency(p.price)} / ${esc(p.unit)}</option>`).join('');
+        costProduct.value = items.some(p => p.id === selected) ? selected : (keyword && items.length === 1 ? items[0].id : '');
+        updateGoodsAmount();
+    }
+
+    function updateGoodsAmount() {
+        if (!isOwnGoods()) return;
+        const product = pickedProduct();
+        const qty = Number(costQty.value);
+        container.querySelector('#cost-product-info').textContent = product
+            ? `Harga jual ${window.formatCurrency(product.price)} per ${product.unit}, stok ${product.stock} ${product.unit}` : '';
+        costAmount.value = product && Number.isInteger(qty) && qty > 0 ? (product.price * qty).toLocaleString('id-ID') : '';
+    }
+
+    function showCostFields() {
+        const own = isOwnGoods();
+        container.querySelector('#cost-goods').style.display = own ? '' : 'none';
+        container.querySelector('#cost-date-label').textContent = own ? 'Tanggal Dipakai' : 'Tanggal Bayar';
+        container.querySelector('#cost-note-label').textContent = costCategory.value === 'LAINNYA' ? 'Keterangan (wajib)' : 'Keterangan (boleh kosong)';
+        container.querySelector('#cost-note').placeholder = own ? 'Contoh: Untuk bungkus pesanan' : 'Contoh: Sewa toko, tagihan bulan Desember';
+        costAmount.readOnly = own;
+        costAmount.value = '';
+        updateGoodsAmount();
+    }
+    costCategory.addEventListener('change', showCostFields);
+    costSearch.addEventListener('input', fillCostProducts);
+    costProduct.addEventListener('change', updateGoodsAmount);
+    costQty.addEventListener('input', updateGoodsAmount);
+
     container.querySelector('#btn-add-cost').addEventListener('click', () => {
         const now = new Date();
         const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
-        container.querySelector('#cost-category').value = 'LISTRIK';
+        costCategory.value = 'LISTRIK';
+        costSearch.value = '';
+        costQty.value = 1;
+        fillCostProducts();
         costAmount.value = '';
+        showCostFields();
         container.querySelector('#cost-note').value = '';
         container.querySelector('#cost-date').value = today;
         container.querySelector('#cost-date').max = today;
@@ -752,16 +813,24 @@ window.renderFinance = function renderFinance() {
     });
     container.querySelector('#btn-close-cost').addEventListener('click', () => costModal.classList.remove('active'));
     container.querySelector('#btn-save-cost').addEventListener('click', (e) => window.runOnce(e.currentTarget, async () => {
-        if (!readCostAmount()) return window.showToast('Masukkan nominal biaya!', 'warning');
+        const goods = {};
+        if (isOwnGoods()) {
+            const product = pickedProduct();
+            const qty = Number(costQty.value);
+            if (!product) return window.showToast('Pilih barang yang dipakai!', 'warning');
+            if (!Number.isInteger(qty) || qty <= 0) return window.showToast('Jumlah barang tidak valid!', 'warning');
+            if (qty > product.stock) return window.showToast(`Stok ${product.name} hanya ${product.stock} ${product.unit}!`, 'warning');
+            Object.assign(goods, { productId: product.id, qty });
+        } else if (!readCostAmount()) return window.showToast('Masukkan nominal biaya!', 'warning');
         await store.addCost({
-            category: container.querySelector('#cost-category').value,
+            ...goods,
+            category: costCategory.value,
             amount: readCostAmount(),
             date: container.querySelector('#cost-date').value,
             note: container.querySelector('#cost-note').value
         });
         costModal.classList.remove('active');
-        renderCosts();
-        renderCompareChart();
+        refreshReport();
         window.showToast('Biaya operasional disimpan!', 'success');
     }));
 
@@ -819,6 +888,23 @@ window.renderFinance = function renderFinance() {
         renderRows(filteredTransactions);
     }
 
+    function renderAssets() {
+        const cost = stockValue('cost');
+        const sale = stockValue('price');
+        const show = (id, amount) => { container.querySelector('#' + id).textContent = window.formatCurrency(amount); };
+        show('stat-asset', cost);
+        show('stat-asset-sale', sale);
+        show('stat-asset-margin', sale - cost);
+    }
+
+    // Setelah biaya berubah: barang yang dipakai sendiri juga mengubah penjualan dan stok
+    function refreshReport() {
+        transactions = store.getTransactions();
+        applyFilter();
+        renderCompareChart();
+        renderAssets();
+    }
+
     // Event listeners for filters
     filterBtns.forEach(btn => {
         btn.addEventListener('click', (e) => {
@@ -838,8 +924,7 @@ window.renderFinance = function renderFinance() {
     });
 
     // Initial render
-    applyFilter();
-    renderCompareChart();
+    refreshReport();
 
     return container;
 }

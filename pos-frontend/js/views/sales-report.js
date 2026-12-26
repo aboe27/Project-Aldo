@@ -5,7 +5,7 @@ window.renderSalesReport = function renderSalesReport() {
     const num = (value, digits = 0) => value.toLocaleString('id-ID', { maximumFractionDigits: digits });
     const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
     const weekdays = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-    const methods = { CASH: 'Tunai', QRIS: 'QRIS', KASBON: 'Kasbon' };
+    const methods = { CASH: 'Tunai', QRIS: 'QRIS', KASBON: 'Kasbon', OPERASIONAL: 'Dipakai sendiri' };
     const DAY = 24 * 60 * 60 * 1000;
     const RECENT_DAYS = 30; // Rentang untuk memperkirakan stok habis dan barang kurang laku
 
