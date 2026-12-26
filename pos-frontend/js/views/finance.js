@@ -127,6 +127,16 @@ window.renderFinance = function renderFinance() {
                         <div class="value" id="stat-asset-sale">${window.formatCurrency(assetSaleValue)}</div>
                     </div>
                 </div>
+
+                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                    <div class="stat-icon warning">
+                        <i data-lucide="trending-up"></i>
+                    </div>
+                    <div class="stat-details">
+                        <h3>Total Margin Jika Semua Terjual</h3>
+                        <div class="value" id="stat-asset-margin">${window.formatCurrency(assetSaleValue - assetValue)}</div>
+                    </div>
+                </div>
             </div>
         </div>
 
