@@ -906,19 +906,35 @@ app.delete('/api/salaries/:id', allow('employees'), async (req, res) => {
 // -------------------------------------------------------------
 // OPERATIONAL COSTS
 // -------------------------------------------------------------
-// Barang toko yang dipakai sendiri: stok berkurang, tercatat sebagai penjualan dengan harga jual,
-// dan sebagai biaya dengan nominal yang sama. Id biaya = id transaksinya, supaya bisa dihapus bersama.
-async function useOwnGoods(db, { productId, qty, note, date, cashier }) {
-  const found = await db.product.findUnique({ where: { id: productId } });
-  if (!found) throw new RequestError('Barang tidak ditemukan');
-  if (found.price <= 0) throw new RequestError(`Harga jual ${found.name} belum diisi`);
+// Kurangi stok lalu kembalikan data barang terbaru; ditolak kalau stoknya tidak cukup
+async function takeStock(db, productId, qty) {
   const { count } = await db.product.updateMany({
     where: { id: productId, stock: { gte: qty } },
     data: { stock: { decrement: qty } }
   });
-  if (count === 0) throw new RequestError(`Stok ${found.name} tidak cukup, tersisa ${found.stock} ${found.unit}`);
-
   const product = await db.product.findUnique({ where: { id: productId } });
+  if (!product) throw new RequestError('Barang tidak ditemukan');
+  if (count === 0) throw new RequestError(`Stok ${product.name} tidak cukup, tersisa ${product.stock} ${product.unit}`);
+  return product;
+}
+
+const goodsNote = (product, qty, note) => `${product.name} (${qty} ${product.unit})${note ? ` - ${note}` : ''}`;
+
+// Barang reject atau expired: stok berkurang dan modalnya menjadi biaya, tanpa penjualan.
+// Total pengeluaran kas tidak ditambah, karena barangnya sudah tercatat keluar uang saat dibeli.
+async function writeOffGoods(db, { category, productId, qty, note, date }) {
+  const product = await takeStock(db, productId, qty);
+  const cost = await db.operationalCost.create({
+    data: { category, amount: product.cost * qty, note: goodsNote(product, qty, note), date, productId, qty }
+  });
+  return { cost, product };
+}
+
+// Barang toko yang dipakai sendiri: stok berkurang, tercatat sebagai penjualan dengan harga jual,
+// dan sebagai biaya dengan nominal yang sama. Id biaya = id transaksinya, supaya bisa dihapus bersama.
+async function useOwnGoods(db, { productId, qty, note, date, cashier }) {
+  const product = await takeStock(db, productId, qty);
+  if (product.price <= 0) throw new RequestError(`Harga jual ${product.name} belum diisi`);
   const total = product.price * qty;
   const trx = await db.transaction.create({
     data: {
@@ -927,9 +943,8 @@ async function useOwnGoods(db, { productId, qty, note, date, cashier }) {
       items: { create: [{ productId, name: product.name, qty, price: product.price, cost: product.cost }] }
     }
   });
-  const label = `${product.name} (${qty} ${product.unit})`;
   const cost = await db.operationalCost.create({
-    data: { id: trx.id, category: 'BARANG', amount: total, note: note ? `${label} - ${note}` : label, date }
+    data: { id: trx.id, category: 'BARANG', amount: total, note: goodsNote(product, qty, note), date }
   });
   await addFinance(db, { income: total, expense: total });
   return { cost, product };
@@ -943,10 +958,11 @@ app.post('/api/costs', allow('finance'), async (req, res) => {
   try {
     const { category, amount, date, productId, qty } = req.body;
     const ownGoods = category === 'BARANG';
+    const lostGoods = ['REJECT', 'EXPIRED'].includes(category);
     const note = String(req.body.note || '').trim();
-    if (!['LISTRIK', 'AIR', 'WIFI', 'BARANG', 'LAINNYA'].includes(category)) throw new RequestError('Jenis biaya tidak valid');
-    if (ownGoods) {
-      if (typeof productId !== 'string' || !productId) throw new RequestError('Pilih barang yang dipakai');
+    if (!['LISTRIK', 'AIR', 'WIFI', 'BARANG', 'REJECT', 'EXPIRED', 'LAINNYA'].includes(category)) throw new RequestError('Jenis biaya tidak valid');
+    if (ownGoods || lostGoods) {
+      if (typeof productId !== 'string' || !productId) throw new RequestError('Pilih barangnya');
       if (!Number.isInteger(qty) || qty <= 0) throw new RequestError('Jumlah barang tidak valid');
     } else if (!Number.isInteger(amount) || amount <= 0) {
       throw new RequestError('Nominal biaya tidak valid');
@@ -961,6 +977,7 @@ app.post('/api/costs', allow('finance'), async (req, res) => {
     if (paidAt > now) throw new RequestError('Tanggal bayar tidak boleh di masa depan');
 
     const { cost, product } = await prisma.$transaction(async (db) => {
+      if (lostGoods) return writeOffGoods(db, { category, productId, qty, note, date: paidAt });
       if (ownGoods) return useOwnGoods(db, { productId, qty, note, date: paidAt, cashier: req.user.name });
       const saved = await db.operationalCost.create({ data: { category, amount, note, date: paidAt } });
       await addFinance(db, { expense: amount });
@@ -979,6 +996,10 @@ app.delete('/api/costs/:id', allow('finance'), async (req, res) => {
       const cost = await db.operationalCost.findUnique({ where: { id: req.params.id } });
       if (!cost) throw new RequestError('Biaya tidak ditemukan');
       await db.operationalCost.delete({ where: { id: cost.id } });
+      if (['REJECT', 'EXPIRED'].includes(cost.category)) {
+        await db.product.updateMany({ where: { id: cost.productId }, data: { stock: { increment: cost.qty } } });
+        return;
+      }
       let income = 0;
       if (cost.category === 'BARANG') {
         // Batalkan juga penjualannya dan kembalikan stoknya

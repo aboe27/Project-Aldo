@@ -175,11 +175,13 @@ model SalaryPayment {
 
 // Biaya operasional selain gaji (gaji ada di SalaryPayment)
 model OperationalCost {
-  id       String   @id @default(uuid())
-  category String   // LISTRIK, AIR, WIFI, LAINNYA
-  amount   Int
-  note     String   @default("")
-  date     DateTime // Tanggal dibayar
+  id        String   @id @default(uuid())
+  category  String   // LISTRIK, AIR, WIFI, BARANG, REJECT, EXPIRED, LAINNYA
+  amount    Int
+  note      String   @default("")
+  date      DateTime // Tanggal dibayar
+  productId String?  // Khusus REJECT dan EXPIRED, untuk mengembalikan stok kalau dihapus
+  qty       Int      @default(0)
 }
 
 model SystemSetting {
