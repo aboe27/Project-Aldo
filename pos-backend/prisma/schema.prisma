@@ -81,6 +81,7 @@ model Transaction {
   pointsUsed   Int                @default(0)
   pointsEarned Int                @default(0)
   isTop        Boolean            @default(false)
+  cashier      String             @default("") // Nama akun yang mencatat; kosong untuk transaksi lama
   date         DateTime           @default(now())
   items        TransactionItem[]
 }

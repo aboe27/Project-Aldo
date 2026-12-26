@@ -411,7 +411,7 @@ window.renderFinance = function renderFinance() {
     function showReceipt(tx) {
         const date = new Date(tx.date).toLocaleString('id-ID');
         let receiptHTML = `
-            ${window.receiptHeader(tx.reference || tx.id, date)}
+            ${window.receiptHeader(tx.reference || tx.id, date, tx.cashier)}
             <table style="width: 100%; font-size: 12px; margin-bottom: 16px;">
         `;
         

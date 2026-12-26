@@ -872,7 +872,7 @@ window.renderPOS = function renderPOS() {
         // Generate Receipt HTML
         const date = new Date(savedTx.date).toLocaleString('id-ID');
         let receiptHTML = `
-            ${window.receiptHeader(savedTx.reference, date)}
+            ${window.receiptHeader(savedTx.reference, date, savedTx.cashier)}
             <table style="width: 100%; font-size: 12px; margin-bottom: 16px;">
         `;
         

@@ -509,6 +509,7 @@ app.post('/api/top/:id/settle', allow('top'), async (req, res) => {
           method: 'PELUNASAN',
           memberId: cust.id,
           isTop: true,
+          cashier: req.user.name,
           items: {
             create: [{
               productId: 'LUNAS',
@@ -617,6 +618,7 @@ app.post('/api/transactions', allow('pos'), async (req, res) => {
         data: {
           reference: await generateNextTransactionRef(),
           total, discount, method, memberId, pointsUsed, pointsEarned, isTop,
+          cashier: req.user.name, // dari akun yang login, bukan kiriman browser
           items: { create: itemsWithCost }
         }
       });
