@@ -149,11 +149,14 @@ window.renderFinance = function renderFinance() {
         </div>
 
         <div class="card mb-4">
-            <div class="card-header">
+            <div class="card-header flex-wrap gap-3">
                 <div>
                     <h3 class="card-title">Margin Bersih vs Biaya Operasional</h3>
-                    <div class="text-sm text-muted">6 bulan terakhir, tidak mengikuti periode di atas.</div>
+                    <div class="text-sm text-muted" id="compare-info"></div>
                 </div>
+                <select id="compare-month" class="form-select-modern" style="width: 190px;" aria-label="Pilih bulan grafik">
+                    <!-- populated below -->
+                </select>
             </div>
             <div id="compare-chart">
                 <!-- grafik injected here -->
@@ -616,19 +619,60 @@ window.renderFinance = function renderFinance() {
         return trx.total - trx.items.reduce((sum, item) => sum + (item.cost || 0) * item.qty, 0);
     }
 
-    // Grafik batang margin bersih dan biaya operasional untuk 6 bulan terakhir
+    // Pilihan bulan grafik: 6 bulan terakhir, bulan ini, dan setiap bulan yang ada datanya
+    const compareSelect = container.querySelector('#compare-month');
+    function fillCompareMonths() {
+        const selected = compareSelect.value;
+        const keys = new Set([new Date(), ...[...transactions, ...store.getSalaries(), ...store.getCosts()].map(item => new Date(item.date))]
+            .map(date => date.getFullYear() * 12 + date.getMonth()));
+        compareSelect.innerHTML = '<option value="">6 Bulan Terakhir</option>' + [...keys].sort((a, b) => b - a)
+            .map(key => `<option value="${key}">${months[key % 12]} ${Math.floor(key / 12)}</option>`).join('');
+        compareSelect.value = keys.has(Number(selected)) ? selected : '';
+    }
+    compareSelect.addEventListener('change', renderCompareChart);
+
+    // Grafik batang margin bersih dan biaya operasional: per bulan, atau per minggu kalau satu bulan dipilih
     function renderCompareChart() {
+        fillCompareMonths();
         const now = new Date();
-        const rows = Array.from({ length: 6 }, (_, i) => {
-            const month = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
-            const inMonth = item => {
+        const isMonth = compareSelect.value !== '';
+        const year = Math.floor(compareSelect.value / 12);
+        const month = compareSelect.value % 12;
+        const shortMonth = index => months[index].slice(0, 3);
+
+        // Rentang tiap batang: dari start sampai sebelum end
+        let ranges;
+        if (isMonth) {
+            const lastDay = new Date(year, month + 1, 0).getDate();
+            ranges = [1, 8, 15, 22, 29].filter(day => day <= lastDay).map(day => {
+                const until = Math.min(day + 6, lastDay);
+                return {
+                    label: `${day === until ? day : `${day}-${until}`} ${shortMonth(month)}`,
+                    start: new Date(year, month, day), end: new Date(year, month, until + 1)
+                };
+            });
+        } else {
+            ranges = Array.from({ length: 6 }, (_, i) => {
+                const start = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
+                return {
+                    label: `${shortMonth(start.getMonth())} ${start.getFullYear()}`,
+                    start, end: new Date(start.getFullYear(), start.getMonth() + 1, 1)
+                };
+            });
+        }
+        container.querySelector('#compare-info').textContent = isMonth
+            ? `Per minggu selama ${months[month]} ${year}. Biaya masuk di minggu dibayarnya.`
+            : '6 bulan terakhir, tidak mengikuti periode di atas.';
+
+        const rows = ranges.map(({ label, start, end }) => {
+            const inRange = item => {
                 const date = new Date(item.date);
-                return date.getMonth() === month.getMonth() && date.getFullYear() === month.getFullYear();
+                return date >= start && date < end;
             };
-            const margin = transactions.filter(inMonth).reduce((sum, trx) => sum + trxMargin(trx), 0);
-            const cost = store.getSalaries().filter(inMonth).reduce((sum, s) => sum + s.total, 0)
-                + store.getCosts().filter(inMonth).reduce((sum, c) => sum + c.amount, 0);
-            return { label: `${months[month.getMonth()].slice(0, 3)} ${month.getFullYear()}`, margin, cost, rest: margin - cost };
+            const margin = transactions.filter(inRange).reduce((sum, trx) => sum + trxMargin(trx), 0);
+            const cost = store.getSalaries().filter(inRange).reduce((sum, s) => sum + s.total, 0)
+                + store.getCosts().filter(inRange).reduce((sum, c) => sum + c.amount, 0);
+            return { label, margin, cost, rest: margin - cost };
         });
         const total = key => rows.reduce((sum, row) => sum + row[key], 0);
         const rp = window.formatCurrency;
@@ -676,7 +720,7 @@ window.renderFinance = function renderFinance() {
             <div class="compare-labels">${rows.map(r => `<div>${r.label}</div>`).join('')}</div>
             <div class="table-responsive mt-4">
                 <table class="table">
-                    <thead><tr><th>Bulan</th><th>Margin Bersih</th><th>Biaya Operasional</th><th>Sisa</th></tr></thead>
+                    <thead><tr><th>${isMonth ? 'Tanggal' : 'Bulan'}</th><th>Margin Bersih</th><th>Biaya Operasional</th><th>Sisa</th></tr></thead>
                     <tbody>
                         ${rows.map(r => `
                             <tr>
