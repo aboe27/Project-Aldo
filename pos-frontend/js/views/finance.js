@@ -21,6 +21,18 @@ window.renderFinance = function renderFinance() {
     const itemsPerPage = 20;
     let filteredTransactions = [];
 
+    const costCategories = { LISTRIK: 'Listrik', AIR: 'Air', WIFI: 'WiFi', LAINNYA: 'Lainnya' };
+    const costCard = (id, title, icon, color) => `
+                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                    <div class="stat-icon ${color}">
+                        <i data-lucide="${icon}"></i>
+                    </div>
+                    <div class="stat-details">
+                        <h3>${title}</h3>
+                        <div class="value" id="${id}">Rp 0</div>
+                    </div>
+                </div>`;
+
     const container = document.createElement('div');
     
     container.innerHTML = `
@@ -97,16 +109,42 @@ window.renderFinance = function renderFinance() {
                         <div class="value text-danger" id="stat-supplier-debt">${window.formatCurrency(supplierDebt)}</div>
                     </div>
                 </div>
+            </div>
+        </div>
 
-                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
-                    <div class="stat-icon danger">
-                        <i data-lucide="wallet"></i>
-                    </div>
-                    <div class="stat-details">
-                        <h3>Gaji Karyawan Dibayar</h3>
-                        <div class="value" id="stat-salary">Rp 0</div>
-                    </div>
+        <div class="card mb-4">
+            <div class="card-header flex-wrap gap-3">
+                <div>
+                    <h3 class="card-title">Biaya Operasional</h3>
+                    <div class="text-sm text-muted">Mengikuti periode di atas, berdasarkan tanggal dibayar.</div>
                 </div>
+                <button class="btn btn-primary" id="btn-add-cost">
+                    <i data-lucide="plus"></i> Tambah Biaya
+                </button>
+            </div>
+            <div class="dashboard-grid mt-4">
+                ${costCard('stat-cost-total', 'Total Biaya Operasional', 'receipt-text', 'danger')}
+                ${costCard('stat-salary', 'Gaji Karyawan', 'wallet', 'primary')}
+                ${costCard('stat-cost-LISTRIK', 'Listrik', 'zap', 'warning')}
+                ${costCard('stat-cost-AIR', 'Air', 'droplets', 'primary')}
+                ${costCard('stat-cost-WIFI', 'WiFi', 'wifi', 'success')}
+                ${costCard('stat-cost-LAINNYA', 'Lainnya', 'ellipsis', 'warning')}
+            </div>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Tanggal Bayar</th>
+                            <th>Jenis</th>
+                            <th>Keterangan</th>
+                            <th>Nominal</th>
+                            <th>Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cost-tbody">
+                        <!-- rows injected here -->
+                    </tbody>
+                </table>
             </div>
         </div>
 
@@ -206,6 +244,40 @@ window.renderFinance = function renderFinance() {
             </div>
         </div>
         
+        <!-- Tambah Biaya Operasional -->
+        <div class="modal-overlay" id="cost-modal">
+            <div class="modal">
+                <div class="modal-header">
+                    <h3 class="modal-title">Tambah Biaya Operasional</h3>
+                    <button class="btn-close" id="btn-close-cost"><i data-lucide="x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="form-label" for="cost-category">Jenis Biaya</label>
+                        <select class="form-control" id="cost-category">
+                            ${Object.entries(costCategories).map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}
+                        </select>
+                        <small class="text-muted">Gaji karyawan dicatat lewat menu Karyawan & Gaji.</small>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="cost-amount">Nominal (Rp)</label>
+                        <input type="text" inputmode="numeric" class="form-control form-control-lg" id="cost-amount" placeholder="0">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="cost-date">Tanggal Bayar</label>
+                        <input type="date" class="form-control" id="cost-date">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="cost-note">Keterangan (wajib untuk Lainnya)</label>
+                        <input type="text" class="form-control" id="cost-note" placeholder="Contoh: Sewa toko, tagihan bulan Desember">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary" id="btn-save-cost">Simpan Biaya</button>
+                </div>
+            </div>
+        </div>
+
         <!-- Receipt Modal -->
         <div class="modal-overlay" id="finance-receipt-modal">
             <div class="modal" style="max-width: 400px;">
@@ -493,6 +565,69 @@ window.renderFinance = function renderFinance() {
         return total.cash + total.paid;
     }
 
+    // Biaya operasional pada periode ini: gaji karyawan + listrik, air, WiFi, dan lainnya
+    function renderCosts() {
+        const costs = store.getCosts().filter(c => inPeriod(c.date));
+        const salary = store.getSalaries().filter(s => inPeriod(s.date)).reduce((sum, s) => sum + s.total, 0);
+        const show = (id, amount) => { container.querySelector('#' + id).textContent = window.formatCurrency(amount); };
+
+        show('stat-salary', salary);
+        show('stat-cost-total', salary + costs.reduce((sum, c) => sum + c.amount, 0));
+        Object.keys(costCategories).forEach(key =>
+            show('stat-cost-' + key, costs.filter(c => c.category === key).reduce((sum, c) => sum + c.amount, 0)));
+
+        const costTbody = container.querySelector('#cost-tbody');
+        costTbody.innerHTML = costs.map(c => `
+            <tr>
+                <td class="text-muted">${new Date(c.date).toLocaleDateString('id-ID')}</td>
+                <td>${costCategories[c.category]}</td>
+                <td>${esc(c.note || '-')}</td>
+                <td class="text-semibold">${window.formatCurrency(c.amount)}</td>
+                <td><button class="btn btn-secondary btn-sm text-danger btn-delete-cost" data-id="${c.id}" title="Hapus"><i data-lucide="trash-2"></i></button></td>
+            </tr>
+        `).join('') || '<tr><td colspan="5" class="text-center text-muted p-4">Belum ada biaya selain gaji pada periode ini.</td></tr>';
+
+        costTbody.querySelectorAll('.btn-delete-cost').forEach(btn => btn.addEventListener('click', () => window.runOnce(btn, async () => {
+            const cost = costs.find(c => c.id === btn.dataset.id);
+            if (!confirm(`Hapus biaya ${costCategories[cost.category]} sebesar ${window.formatCurrency(cost.amount)}?`)) return;
+            await store.deleteCost(cost.id);
+            renderCosts();
+            window.showToast('Biaya dihapus!', 'success');
+        })));
+        if (window.lucide) window.lucide.createIcons({ root: costTbody });
+    }
+
+    const costModal = container.querySelector('#cost-modal');
+    const costAmount = container.querySelector('#cost-amount');
+    const readCostAmount = () => parseInt(costAmount.value.replace(/[^0-9]/g, ''), 10) || 0;
+    costAmount.addEventListener('input', () => {
+        costAmount.value = readCostAmount() ? readCostAmount().toLocaleString('id-ID') : '';
+    });
+
+    container.querySelector('#btn-add-cost').addEventListener('click', () => {
+        const now = new Date();
+        const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+        container.querySelector('#cost-category').value = 'LISTRIK';
+        costAmount.value = '';
+        container.querySelector('#cost-note').value = '';
+        container.querySelector('#cost-date').value = today;
+        container.querySelector('#cost-date').max = today;
+        costModal.classList.add('active');
+    });
+    container.querySelector('#btn-close-cost').addEventListener('click', () => costModal.classList.remove('active'));
+    container.querySelector('#btn-save-cost').addEventListener('click', (e) => window.runOnce(e.currentTarget, async () => {
+        if (!readCostAmount()) return window.showToast('Masukkan nominal biaya!', 'warning');
+        await store.addCost({
+            category: container.querySelector('#cost-category').value,
+            amount: readCostAmount(),
+            date: container.querySelector('#cost-date').value,
+            note: container.querySelector('#cost-note').value
+        });
+        costModal.classList.remove('active');
+        renderCosts();
+        window.showToast('Biaya operasional disimpan!', 'success');
+    }));
+
     function applyFilter() {
         
         // Setup UI visibility
@@ -537,13 +672,12 @@ window.renderFinance = function renderFinance() {
 
         // Uang keluar = pembelian cash + pembayaran hutang (hutang yang belum dibayar tidak dihitung)
         const expense = renderSupplierReport();
-        const salary = store.getSalaries().filter(s => inPeriod(s.date)).reduce((sum, s) => sum + s.total, 0);
 
         // Update UI stats
         container.querySelector('#stat-income').textContent = window.formatCurrency(income);
         container.querySelector('#stat-profit').textContent = window.formatCurrency(profit);
         container.querySelector('#stat-expense').textContent = window.formatCurrency(expense);
-        container.querySelector('#stat-salary').textContent = window.formatCurrency(salary);
+        renderCosts();
 
         filteredTransactions = filtered;
         currentPage = 1;

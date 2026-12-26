@@ -48,6 +48,7 @@ class Store {
             purchases: [],
             employees: [],
             salaries: [],
+            costs: [],
             finance: { income: 0, expense: 0, todayIncome: 0, todayProfit: 0 }
         };
     }
@@ -63,7 +64,7 @@ class Store {
 
     async fetchAll() {
         try {
-            const [inv, mem, top, trx, users, roles, fin, purchases, suppliers, employees, salaries] = await Promise.all([
+            const [inv, mem, top, trx, users, roles, fin, purchases, suppliers, employees, salaries, costs] = await Promise.all([
                 loadData('/inventory', []),
                 loadData('/members', []),
                 loadData('/top', []),
@@ -74,7 +75,8 @@ class Store {
                 loadData('/purchases', []),
                 loadData('/suppliers', []),
                 loadData('/employees', []),
-                loadData('/salaries', [])
+                loadData('/salaries', []),
+                loadData('/costs', [])
             ]);
             
             this.data.inventory = inv;
@@ -88,6 +90,7 @@ class Store {
             this.data.suppliers = suppliers;
             this.data.employees = employees;
             this.data.salaries = salaries;
+            this.data.costs = costs;
 
             this.emitChange();
         } catch (error) {
@@ -315,6 +318,9 @@ class Store {
     }
     deleteEmployee(id) { return this.sendAndRefresh('DELETE', `/employees/${id}`); }
     paySalary(data) { return this.sendAndRefresh('POST', '/salaries', data); }
+    getCosts() { return this.data.costs; }
+    addCost(data) { return this.sendAndRefresh('POST', '/costs', data); }
+    deleteCost(id) { return this.sendAndRefresh('DELETE', `/costs/${id}`); }
     cancelSalary(id) { return this.sendAndRefresh('DELETE', `/salaries/${id}`); }
 
     // -------------------------------------

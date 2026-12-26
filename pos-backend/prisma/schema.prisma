@@ -171,6 +171,15 @@ model SalaryPayment {
   @@unique([employeeId, period])
 }
 
+// Biaya operasional selain gaji (gaji ada di SalaryPayment)
+model OperationalCost {
+  id       String   @id @default(uuid())
+  category String   // LISTRIK, AIR, WIFI, LAINNYA
+  amount   Int
+  note     String   @default("")
+  date     DateTime // Tanggal dibayar
+}
+
 model SystemSetting {
   id    String @id @default("main")
   key   String @unique

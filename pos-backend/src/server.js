@@ -877,6 +877,53 @@ app.delete('/api/salaries/:id', allow('employees'), async (req, res) => {
 });
 
 // -------------------------------------------------------------
+// OPERATIONAL COSTS
+// -------------------------------------------------------------
+app.get('/api/costs', allow('finance'), async (req, res) => {
+  res.json(await prisma.operationalCost.findMany({ orderBy: { date: 'desc' } }));
+});
+
+app.post('/api/costs', allow('finance'), async (req, res) => {
+  try {
+    const { category, amount, date } = req.body;
+    const note = String(req.body.note || '').trim();
+    if (!['LISTRIK', 'AIR', 'WIFI', 'LAINNYA'].includes(category)) throw new RequestError('Jenis biaya tidak valid');
+    if (!Number.isInteger(amount) || amount <= 0) throw new RequestError('Nominal biaya tidak valid');
+    if (category === 'LAINNYA' && !note) throw new RequestError('Isi keterangan untuk biaya lainnya');
+    if (!isDate(date)) throw new RequestError('Tanggal bayar tidak valid');
+
+    // Hari ini memakai jam sekarang, hari lain memakai jam 12 siang waktu setempat
+    const now = new Date();
+    let paidAt = new Date(`${date}T12:00:00`);
+    if (paidAt.toDateString() === now.toDateString()) paidAt = now;
+    if (paidAt > now) throw new RequestError('Tanggal bayar tidak boleh di masa depan');
+
+    const cost = await prisma.$transaction(async (db) => {
+      const saved = await db.operationalCost.create({ data: { category, amount, note, date: paidAt } });
+      await addFinance(db, { expense: amount });
+      return saved;
+    });
+    res.json(cost);
+  } catch (error) {
+    sendError(res, 'COST', error);
+  }
+});
+
+app.delete('/api/costs/:id', allow('finance'), async (req, res) => {
+  try {
+    await prisma.$transaction(async (db) => {
+      const cost = await db.operationalCost.findUnique({ where: { id: req.params.id } });
+      if (!cost) throw new RequestError('Biaya tidak ditemukan');
+      await db.operationalCost.delete({ where: { id: cost.id } });
+      await addFinance(db, { expense: -cost.amount });
+    });
+    res.json({ success: true });
+  } catch (error) {
+    sendError(res, 'COST', error);
+  }
+});
+
+// -------------------------------------------------------------
 // FINANCE
 // -------------------------------------------------------------
 app.get('/api/finance', async (req, res) => {
