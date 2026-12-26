@@ -617,3 +617,26 @@
 .compare-month:last-child .compare-tip { left: auto; right: 0; transform: none; }
 .compare-labels { display: flex; margin: 8px 0 0 56px; font-size: var(--font-size-xs); color: var(--text-muted); text-align: center; }
 .compare-labels div { flex: 1; }
+
+/* Laporan Penjualan */
+.sales-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--spacing-3); }
+.sales-kpi { padding: var(--spacing-4); border: 1px solid var(--border-color); border-radius: var(--radius-lg); }
+.sales-kpi .value { font-size: var(--font-size-xl); font-weight: 700; margin: var(--spacing-1) 0; font-variant-numeric: tabular-nums; }
+.sales-up { color: #047857; font-weight: 600; }
+.sales-down { color: #b91c1c; font-weight: 600; }
+.sales-before { color: var(--text-muted); font-weight: 400; font-size: var(--font-size-sm); }
+.sales-bar-row { margin-bottom: var(--spacing-3); }
+.sales-bar-text { display: flex; justify-content: space-between; gap: var(--spacing-3); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
+.sales-bar-text > :last-child { text-align: right; }
+.sales-bar { height: 8px; margin-top: var(--spacing-1); border-radius: var(--radius-full); background: var(--color-slate-100); overflow: hidden; }
+.sales-bar div { height: 100%; border-radius: var(--radius-full); background: var(--color-primary-500); }
+.sales-plot { display: flex; gap: 2px; height: 180px; border-bottom: 1px solid var(--color-slate-300); }
+.sales-plot > * { flex: 1; min-width: 0; height: 100%; padding: 0; display: flex; align-items: flex-end; justify-content: center; }
+.sales-plot i { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--color-primary-300); }
+.sales-plot button[aria-pressed="true"] i { background: var(--color-primary-700); }
+.sales-plot-labels { display: flex; gap: 2px; margin-top: var(--spacing-1); font-size: var(--font-size-xs); color: var(--text-muted); text-align: center; }
+.sales-plot-labels span { flex: 1; min-width: 0; }
+.sales-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: var(--spacing-4); }
+#sales-sort { width: auto; flex: none; }
+.sales-list-row { display: flex; justify-content: space-between; gap: var(--spacing-3); padding: var(--spacing-3) 0; border-top: 1px solid var(--border-color); font-size: var(--font-size-sm); }
+.sales-list-row > :last-child { text-align: right; white-space: nowrap; }

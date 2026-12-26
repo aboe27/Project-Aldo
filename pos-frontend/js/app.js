@@ -8,9 +8,14 @@ const routes = {
     '/purchases': { title: 'Pembelian Supplier', render: () => window.renderPurchases() },
     '/employees': { title: 'Karyawan & Penggajian', render: () => window.renderEmployees() },
     '/finance': { title: 'Keuangan & Laporan', render: () => window.renderFinance() },
+    // access = izin menu yang dipakai; laporan ini menampilkan laba, jadi ikut izin Keuangan
+    '/sales-report': { title: 'Laporan Penjualan', access: 'finance', render: () => window.renderSalesReport() },
     '/users': { title: 'Administrasi User', render: () => window.renderUsers() },
     '/settings': { title: 'System Setting', render: () => window.renderSettings() },
 };
+
+// Nama izin yang dibutuhkan untuk membuka sebuah route
+const routeAccess = path => (routes[path] && routes[path].access) || path.replace('/', '');
 
 function formatCurrency(amount) {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(amount);
@@ -147,7 +152,7 @@ class App {
             const isSuperadmin = user.role && user.role.name === 'Superadmin';
             
             this.navItems.forEach(item => {
-                const route = item.getAttribute('data-route').replace('/', '');
+                const route = routeAccess(item.getAttribute('data-route'));
                 if (isSuperadmin || route === 'dashboard' || perms.includes(route)) {
                     item.style.display = 'flex';
                 } else {
@@ -247,7 +252,7 @@ class App {
                     if (user.role && user.role.permissions) {
                         perms = JSON.parse(user.role.permissions);
                     }
-                    const routeKey = hash.replace('/', '');
+                    const routeKey = routeAccess(hash);
                     
                     if (!isSuperadmin && routeKey !== 'dashboard' && !perms.includes(routeKey)) {
                         alert('Anda tidak memiliki akses ke halaman ini.');
