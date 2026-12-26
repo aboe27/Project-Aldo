@@ -144,12 +144,12 @@ window.renderPOS = function renderPOS() {
         
         <!-- Payment Modal -->
         <div class="modal-overlay" id="payment-modal">
-            <div class="modal">
+            <div class="modal" style="display: flex; flex-direction: column; max-height: 100vh;">
                 <div class="modal-header">
                     <h3 class="modal-title">Pembayaran</h3>
                     <button class="btn-close" id="btn-close-payment"><i data-lucide="x"></i></button>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body" style="overflow-y: auto;">
                     <div class="text-center mb-4">
                         <p class="text-muted mb-1">Total Tagihan</p>
                         <h2 class="text-4xl text-bold text-primary-600" id="payment-total-display">Rp 0</h2>
@@ -182,12 +182,16 @@ window.renderPOS = function renderPOS() {
                         </div>
                     </div>
                     
-                    <div id="payment-qris-section" class="hidden text-center mb-4">
-                        <p class="text-sm text-muted mb-2">Silakan scan kode QRIS di bawah ini:</p>
-                        <div style="background: white; padding: 16px; display: inline-block; border-radius: 8px; border: 1px dashed var(--color-primary-300);">
-                            <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=Pembayaran+Dummy+Dunsanak+Jaya" alt="QRIS" width="180" height="180">
+                    <div id="payment-qris-section" class="hidden">
+                        <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: center; text-align: center;">
+                            <img src="./img/qris.svg" alt="Kode QRIS Toko Plastik Dunsanak" width="240" height="240" style="border: 1px solid var(--border-color); border-radius: 8px;">
+                            <div style="flex: 1 1 160px;">
+                                <p class="text-sm text-semibold mb-1">TOKO PLASTIK DUNSANAK</p>
+                                <p class="text-xs text-muted mb-3">NMID: ID1025416862866</p>
+                                <p class="text-sm text-muted mb-3">Scan kode ini, lalu ketik nominal sesuai total tagihan.</p>
+                                <p class="text-sm" style="color: #b45309;">Pastikan uang sudah masuk sebelum menekan Konfirmasi.</p>
+                            </div>
                         </div>
-                        <p class="text-xs text-muted mt-2"><i class="lucide-check-circle" style="width:12px;height:12px;display:inline-block;"></i> Menunggu pembayaran otomatis...</p>
                     </div>
                 </div>
                 <div class="modal-footer">
