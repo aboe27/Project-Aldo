@@ -7,7 +7,10 @@ window.renderFinance = function renderFinance() {
     const purchases = store.getPurchases();
     const supplierDebt = purchases.reduce((sum, p) => sum + store.getPurchaseDebt(p), 0);
     
+    // Nilai stok saat ini; stok minus dihitung 0
     const inventory = store.getInventory();
+    const assetValue = inventory.reduce((sum, p) => sum + Math.max(p.stock, 0) * p.cost, 0);
+    const assetSaleValue = inventory.reduce((sum, p) => sum + Math.max(p.stock, 0) * p.price, 0);
     const currentDate = new Date();
     let currentFilterType = 'month';
     let selectedMonth = currentDate.getMonth();
@@ -92,6 +95,36 @@ window.renderFinance = function renderFinance() {
                     <div class="stat-details">
                         <h3>Total Hutang Supplier</h3>
                         <div class="value text-danger" id="stat-supplier-debt">${window.formatCurrency(supplierDebt)}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header">
+                <div>
+                    <h3 class="card-title">Nilai Aset Barang</h3>
+                    <div class="text-sm text-muted">Dihitung dari seluruh stok saat ini, tidak mengikuti periode di atas.</div>
+                </div>
+            </div>
+            <div class="dashboard-grid mt-4">
+                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                    <div class="stat-icon primary">
+                        <i data-lucide="boxes"></i>
+                    </div>
+                    <div class="stat-details">
+                        <h3>Total Aset (Harga Modal)</h3>
+                        <div class="value" id="stat-asset">${window.formatCurrency(assetValue)}</div>
+                    </div>
+                </div>
+
+                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                    <div class="stat-icon success">
+                        <i data-lucide="tag"></i>
+                    </div>
+                    <div class="stat-details">
+                        <h3>Total Jika Semua Terjual (Harga Jual)</h3>
+                        <div class="value" id="stat-asset-sale">${window.formatCurrency(assetSaleValue)}</div>
                     </div>
                 </div>
             </div>
