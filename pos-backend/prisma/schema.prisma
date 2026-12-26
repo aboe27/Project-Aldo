@@ -116,7 +116,18 @@ model SupplierPurchase {
   supplierName String
   date         DateTime               @default(now())
   totalAmount  Int
+  method       String                 @default("CASH") // CASH, HUTANG
   items        SupplierPurchaseItem[]
+  payments     SupplierPayment[]
+}
+
+// Pembayaran hutang ke supplier (hanya untuk pembelian HUTANG)
+model SupplierPayment {
+  id                 String           @id @default(uuid())
+  supplierPurchaseId String
+  supplierPurchase   SupplierPurchase @relation(fields: [supplierPurchaseId], references: [id], onDelete: Cascade)
+  amount             Int
+  date               DateTime         @default(now())
 }
 
 model SupplierPurchaseItem {

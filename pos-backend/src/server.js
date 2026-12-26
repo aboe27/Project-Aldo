@@ -665,7 +665,7 @@ app.post('/api/suppliers', allow('purchases'), async (req, res) => {
 
 app.get('/api/purchases', allow('purchases', 'finance'), async (req, res) => {
   const purchases = await prisma.supplierPurchase.findMany({
-    include: { items: true },
+    include: { items: true, payments: { orderBy: { date: 'asc' } } },
     orderBy: { date: 'desc' }
   });
   res.json(purchases);
@@ -673,7 +673,17 @@ app.get('/api/purchases', allow('purchases', 'finance'), async (req, res) => {
 
 app.post('/api/purchases', allow('purchases'), async (req, res) => {
   try {
-    const { supplierName, totalAmount, items } = req.body;
+    const { items } = req.body;
+    const supplierName = String(req.body.supplierName || '').trim();
+    const method = req.body.method || 'CASH';
+
+    if (!supplierName) throw new RequestError('Nama supplier wajib diisi');
+    if (!['CASH', 'HUTANG'].includes(method)) throw new RequestError('Metode pembayaran tidak valid');
+    if (!Array.isArray(items) || items.length === 0) throw new RequestError('Keranjang pembelian kosong');
+    if (!items.every(i => Number.isInteger(i.qty) && i.qty > 0 && Number.isInteger(i.cost) && i.cost > 0)) {
+      throw new RequestError('Jumlah atau harga modal barang tidak valid');
+    }
+    const totalAmount = items.reduce((sum, i) => sum + i.cost * i.qty, 0);
 
     const purchase = await prisma.$transaction(async (db) => {
       // 1. Save Purchase Record
@@ -681,6 +691,7 @@ app.post('/api/purchases', allow('purchases'), async (req, res) => {
         data: {
           supplierName,
           totalAmount,
+          method,
           items: {
             create: items.map(i => ({ productId: i.id, name: i.name, qty: i.qty, cost: i.cost }))
           }
@@ -695,14 +706,41 @@ app.post('/api/purchases', allow('purchases'), async (req, res) => {
         });
       }
 
-      // 3. Update Finance Expense
-      await addFinance(db, { expense: totalAmount });
+      // 3. Update Finance Expense (hutang baru dihitung saat dibayar)
+      if (method === 'CASH') await addFinance(db, { expense: totalAmount });
       return saved;
     });
 
     res.json(purchase);
   } catch (error) {
     sendError(res, 'PURCHASE', error);
+  }
+});
+
+// Bayar hutang supplier, boleh dicicil
+app.post('/api/purchases/:id/pay', allow('purchases'), async (req, res) => {
+  try {
+    const { amount } = req.body;
+    if (!Number.isInteger(amount) || amount <= 0) throw new RequestError('Nominal pembayaran tidak valid');
+
+    const payment = await prisma.$transaction(async (db) => {
+      const purchase = await db.supplierPurchase.findUnique({
+        where: { id: req.params.id },
+        include: { payments: true }
+      });
+      if (!purchase) throw new RequestError('Pembelian tidak ditemukan');
+      if (purchase.method !== 'HUTANG') throw new RequestError('Pembelian ini sudah dibayar cash');
+      const remaining = purchase.totalAmount - purchase.payments.reduce((sum, p) => sum + p.amount, 0);
+      if (amount > remaining) throw new RequestError('Nominal pembayaran melebihi sisa hutang');
+
+      const saved = await db.supplierPayment.create({ data: { supplierPurchaseId: purchase.id, amount } });
+      await addFinance(db, { expense: amount });
+      return saved;
+    });
+
+    res.json(payment);
+  } catch (error) {
+    sendError(res, 'PURCHASE PAY', error);
   }
 });
 

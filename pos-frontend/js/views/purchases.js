@@ -8,9 +8,10 @@ window.renderPurchases = function renderPurchases() {
     
     container.innerHTML = `
         <div class="card mb-4 p-2">
-            <div class="segment-control" style="max-width: 400px; margin: 0 auto;">
+            <div class="segment-control" style="max-width: 600px; margin: 0 auto;">
                 <button class="segment-btn active" data-target="tab-purchase">Transaksi Pembelian</button>
                 <button class="segment-btn" data-target="tab-history">Riwayat Pembelian</button>
+                <button class="segment-btn" data-target="tab-debt">Hutang Supplier</button>
             </div>
         </div>
 
@@ -59,6 +60,14 @@ window.renderPurchases = function renderPurchases() {
                             </div>
                         </div>
                         
+                        <div class="form-group mb-3">
+                            <label class="form-label font-medium">Pembayaran</label>
+                            <div class="segment-control" id="payment-method">
+                                <button type="button" class="segment-btn active" data-method="CASH">Cash</button>
+                                <button type="button" class="segment-btn" data-method="HUTANG">Hutang</button>
+                            </div>
+                        </div>
+
                         <div class="d-flex justify-content-between align-items-center mb-4">
                             <div class="text-muted">Total Pembelian</div>
                             <div class="text-xl font-bold text-primary-600" id="cart-total">Rp 0</div>
@@ -89,7 +98,8 @@ window.renderPurchases = function renderPurchases() {
                             <tr>
                                 <th>Waktu Transaksi</th>
                                 <th>Nama Supplier</th>
-                                <th>Total Pengeluaran</th>
+                                <th>Total Pembelian</th>
+                                <th>Pembayaran</th>
                                 <th>Item Dibeli</th>
                             </tr>
                         </thead>
@@ -97,6 +107,60 @@ window.renderPurchases = function renderPurchases() {
                             <!-- Injected via js -->
                         </tbody>
                     </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB HUTANG SUPPLIER -->
+        <div id="tab-debt" class="tab-pane" style="display: none;">
+            <div class="card">
+                <div class="card-header border-bottom pb-4 d-flex justify-content-between align-items-center">
+                    <h3 class="card-title m-0">Hutang Belum Lunas</h3>
+                    <div>Total: <strong class="text-danger" id="debt-total">Rp 0</strong></div>
+                </div>
+                <div class="table-responsive mt-3">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Tanggal Pembelian</th>
+                                <th>Nama Supplier</th>
+                                <th>Total Pembelian</th>
+                                <th>Sudah Dibayar</th>
+                                <th>Sisa Hutang</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="debt-tbody">
+                            <!-- Injected via js -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pay Debt Modal -->
+        <div class="modal-overlay" id="pay-debt-modal">
+            <div class="modal">
+                <div class="modal-header">
+                    <h3 class="modal-title">Bayar Hutang Supplier</h3>
+                    <button class="btn-close" id="btn-close-pay-debt"><i data-lucide="x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-sm text-muted mb-4">Pembayaran ke <strong id="pay-debt-name"></strong>.</p>
+                    <div class="form-group">
+                        <label class="form-label">Sisa Hutang</label>
+                        <div class="text-xl text-bold text-danger" id="pay-debt-remaining">Rp 0</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Nominal Dibayar (Rp)</label>
+                        <input type="text" inputmode="numeric" class="form-control form-control-lg" id="pay-debt-amount" placeholder="0">
+                        <div class="mt-2">
+                            <button class="btn btn-secondary btn-sm" id="btn-pay-debt-full">Lunas Penuh</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary" id="btn-confirm-pay-debt">Simpan Pembayaran</button>
                 </div>
             </div>
         </div>
@@ -124,6 +188,10 @@ window.renderPurchases = function renderPurchases() {
                                 <!-- Items injected here -->
                             </tbody>
                         </table>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="font-medium">Pembayaran:</span>
+                        <span id="confirm-method"></span>
                     </div>
                     <div class="d-flex justify-content-between align-items-center">
                         <span class="font-medium">Total Pembelian:</span>
@@ -180,7 +248,17 @@ window.renderPurchases = function renderPurchases() {
         if (searchInput) {
             renderHistory(searchInput.value);
         }
+        renderDebts();
     });
+
+    // Metode pembayaran: CASH atau HUTANG
+    let paymentMethod = 'CASH';
+    const methodBtns = container.querySelectorAll('#payment-method .segment-btn');
+    function setPaymentMethod(method) {
+        paymentMethod = method;
+        methodBtns.forEach(b => b.classList.toggle('active', b.dataset.method === method));
+    }
+    methodBtns.forEach(b => b.addEventListener('click', () => setPaymentMethod(b.dataset.method)));
 
     // Supplier Modal Logic
     const supplierModal = container.querySelector('#supplier-modal');
@@ -386,6 +464,7 @@ window.renderPurchases = function renderPurchases() {
     container.querySelector('#btn-clear-cart').addEventListener('click', () => {
         cart = [];
         container.querySelector('#input-supplier-name').value = '';
+        setPaymentMethod('CASH');
         updateCartUI();
     });
 
@@ -410,6 +489,9 @@ window.renderPurchases = function renderPurchases() {
         // Populate modal data
         container.querySelector('#confirm-supplier-name').textContent = supplierName;
         container.querySelector('#confirm-total-amount').textContent = window.formatCurrency(totalAmount);
+        container.querySelector('#confirm-method').innerHTML = paymentMethod === 'HUTANG'
+            ? '<span class="status-badge warning">Hutang (belum dibayar)</span>'
+            : '<span class="status-badge success">Cash</span>';
         
         const tbody = container.querySelector('#confirm-items-list');
         tbody.innerHTML = cart.map((item, index) => {
@@ -448,6 +530,7 @@ window.renderPurchases = function renderPurchases() {
         const payload = {
             supplierName,
             totalAmount,
+            method: paymentMethod,
             items: cart.map(item => ({
                 id: item.id,
                 name: item.name,
@@ -484,6 +567,7 @@ window.renderPurchases = function renderPurchases() {
 
                 cart = [];
                 container.querySelector('#input-supplier-name').value = '';
+                setPaymentMethod('CASH');
                 updateCartUI();
                 renderProducts(store.getInventory()); // Refresh left side with updated inventory
             } else {
@@ -498,7 +582,7 @@ window.renderPurchases = function renderPurchases() {
     });
 
     // TAB LOGIC
-    const segmentBtns = container.querySelectorAll('.segment-btn');
+    const segmentBtns = container.querySelectorAll('.segment-btn[data-target]');
     const tabPanes = container.querySelectorAll('.tab-pane');
     
     segmentBtns.forEach(btn => {
@@ -521,8 +605,86 @@ window.renderPurchases = function renderPurchases() {
             if (targetId === 'tab-history') {
                 renderHistory();
             }
+            if (targetId === 'tab-debt') renderDebts();
         });
     });
+
+    // HUTANG LOGIC
+    function renderDebts() {
+        const unpaid = store.getPurchases()
+            .map(purchase => ({ purchase, remaining: store.getPurchaseDebt(purchase) }))
+            .filter(d => d.remaining > 0)
+            .sort((a, b) => new Date(a.purchase.date) - new Date(b.purchase.date)); // terlama di atas
+
+        container.querySelector('#debt-total').textContent =
+            window.formatCurrency(unpaid.reduce((sum, d) => sum + d.remaining, 0));
+
+        const tbody = container.querySelector('#debt-tbody');
+        if (unpaid.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted p-4">Tidak ada hutang ke supplier.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = unpaid.map(({ purchase, remaining }) => `
+            <tr>
+                <td class="text-muted text-sm">${new Date(purchase.date).toLocaleString('id-ID')}</td>
+                <td class="font-medium">${esc(purchase.supplierName)}</td>
+                <td>${window.formatCurrency(purchase.totalAmount)}</td>
+                <td>${window.formatCurrency(purchase.totalAmount - remaining)}</td>
+                <td class="text-danger font-bold">${window.formatCurrency(remaining)}</td>
+                <td><button class="btn btn-primary btn-sm btn-pay-debt" data-id="${purchase.id}">Bayar</button></td>
+            </tr>
+        `).join('');
+
+        tbody.querySelectorAll('.btn-pay-debt').forEach(btn => {
+            btn.addEventListener('click', () => openPayModal(unpaid.find(d => d.purchase.id === btn.dataset.id)));
+        });
+    }
+
+    const payModal = container.querySelector('#pay-debt-modal');
+    const payAmountInput = container.querySelector('#pay-debt-amount');
+    let payTarget = null; // { purchase, remaining }
+
+    function openPayModal(debt) {
+        payTarget = debt;
+        container.querySelector('#pay-debt-name').textContent = debt.purchase.supplierName;
+        container.querySelector('#pay-debt-remaining').textContent = window.formatCurrency(debt.remaining);
+        payAmountInput.value = '';
+        payModal.classList.add('active');
+    }
+
+    payAmountInput.addEventListener('input', () => {
+        const val = payAmountInput.value.replace(/[^0-9]/g, '');
+        payAmountInput.value = val ? parseInt(val, 10).toLocaleString('id-ID') : '';
+    });
+
+    container.querySelector('#btn-pay-debt-full').addEventListener('click', () => {
+        payAmountInput.value = payTarget.remaining.toLocaleString('id-ID');
+    });
+
+    container.querySelector('#btn-close-pay-debt').addEventListener('click', () => payModal.classList.remove('active'));
+
+    container.querySelector('#btn-confirm-pay-debt').addEventListener('click', (e) => window.runOnce(e.currentTarget, async () => {
+        const amount = parseInt(payAmountInput.value.replace(/[^0-9]/g, ''), 10) || 0;
+        if (amount <= 0) return window.showToast('Masukkan nominal pembayaran!', 'warning');
+        if (amount > payTarget.remaining) return window.showToast('Nominal melebihi sisa hutang!', 'warning');
+
+        await store.payPurchase(payTarget.purchase.id, amount);
+        payModal.classList.remove('active');
+        window.showToast('Pembayaran hutang berhasil disimpan!', 'success');
+    }));
+
+    // Status pembayaran + riwayat cicilan untuk tabel riwayat
+    function paymentStatus(purchase) {
+        if (purchase.method !== 'HUTANG') return '<span class="status-badge success">Cash</span>';
+        const remaining = store.getPurchaseDebt(purchase);
+        const badge = remaining > 0
+            ? `<span class="status-badge warning">Hutang, sisa ${window.formatCurrency(remaining)}</span>`
+            : '<span class="status-badge success">Hutang, lunas</span>';
+        return badge + purchase.payments.map(p =>
+            `<div class="text-xs text-muted">${new Date(p.date).toLocaleDateString('id-ID')}: ${window.formatCurrency(p.amount)}</div>`
+        ).join('');
+    }
 
     // HISTORY LOGIC
     function renderHistory(searchQuery = '') {
@@ -539,7 +701,7 @@ window.renderPurchases = function renderPurchases() {
         const filtered = purchases.filter(p => (p.supplierName || '').toLowerCase().includes(searchQuery.toLowerCase()));
 
         if (filtered.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted p-4">Belum ada riwayat pembelian / data tidak ditemukan.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted p-4">Belum ada riwayat pembelian / data tidak ditemukan.</td></tr>';
             return;
         }
 
@@ -548,6 +710,7 @@ window.renderPurchases = function renderPurchases() {
                 <td class="text-muted text-sm">${new Date(pur.date).toLocaleString('id-ID')}</td>
                 <td class="font-medium">${esc(pur.supplierName || '-')}</td>
                 <td class="text-danger font-bold">${window.formatCurrency(pur.totalAmount || 0)}</td>
+                <td>${paymentStatus(pur)}</td>
                 <td class="text-xs text-muted">
                     ${(pur.items || []).map(i => `<span style="display:inline-block; margin-right:8px; margin-bottom:4px; padding:2px 6px; background:#f1f5f9; border-radius:4px;">${esc(i.name)} (${i.qty})</span>`).join('')}
                 </td>

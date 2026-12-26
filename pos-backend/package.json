@@ -4,7 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "prestart": "prisma db push",
     "start": "node src/server.js",
+    "predev": "prisma db push",
     "dev": "nodemon src/server.js"
   },
   "keywords": [],

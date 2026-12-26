@@ -244,6 +244,23 @@ class Store {
     getPurchases() { return this.data.purchases; }
     getSuppliers() { return this.data.suppliers; }
 
+    // Sisa hutang ke supplier untuk satu pembelian
+    getPurchaseDebt(purchase) {
+        if (purchase.method !== 'HUTANG') return 0;
+        return purchase.totalAmount - purchase.payments.reduce((sum, p) => sum + p.amount, 0);
+    }
+
+    async payPurchase(id, amount) {
+        const res = await apiFetch(`${API_URL}/purchases/${id}/pay`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ amount })
+        });
+        if (!res.ok) throw new Error((await res.json()).error || 'Gagal menyimpan pembayaran.');
+        await this.fetchAll();
+        return true;
+    }
+
     async addSupplier(data) {
         const res = await apiFetch(`${API_URL}/suppliers`, {
             method: 'POST',

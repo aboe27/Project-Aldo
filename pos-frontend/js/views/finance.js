@@ -4,6 +4,8 @@ window.renderFinance = function renderFinance() {
     const finance = store.getFinance(); // Gets today's stats from our mock store
     const topCustomers = store.data.topCustomers || [];
     const totalDebt = topCustomers.reduce((sum, c) => sum + c.debt, 0);
+    const purchases = store.getPurchases();
+    const supplierDebt = purchases.reduce((sum, p) => sum + store.getPurchaseDebt(p), 0);
     
     const inventory = store.getInventory();
     const currentDate = new Date();
@@ -58,7 +60,7 @@ window.renderFinance = function renderFinance() {
                         <i data-lucide="arrow-up-right"></i>
                     </div>
                     <div class="stat-details">
-                        <h3>Pengeluaran (Restock)</h3>
+                        <h3>Uang Keluar ke Supplier</h3>
                         <div class="value text-danger" id="stat-expense">Rp 0</div>
                     </div>
                 </div>
@@ -82,6 +84,42 @@ window.renderFinance = function renderFinance() {
                         <div class="value text-warning" id="stat-debt">${window.formatCurrency(totalDebt)}</div>
                     </div>
                 </div>
+
+                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                    <div class="stat-icon danger">
+                        <i data-lucide="truck"></i>
+                    </div>
+                    <div class="stat-details">
+                        <h3>Total Hutang Supplier</h3>
+                        <div class="value text-danger" id="stat-supplier-debt">${window.formatCurrency(supplierDebt)}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header">
+                <div>
+                    <h3 class="card-title">Laporan Pembelian & Hutang Supplier</h3>
+                    <div class="text-sm text-muted">Mengikuti periode di atas. Sisa hutang adalah posisi saat ini, dari semua periode.</div>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Supplier</th>
+                            <th>Beli Cash</th>
+                            <th>Beli Hutang</th>
+                            <th>Bayar Hutang</th>
+                            <th>Uang Keluar</th>
+                            <th>Sisa Hutang</th>
+                        </tr>
+                    </thead>
+                    <tbody id="supplier-tbody">
+                        <!-- rows injected here -->
+                    </tbody>
+                </table>
             </div>
         </div>
 
@@ -346,9 +384,63 @@ window.renderFinance = function renderFinance() {
     const monthSelect = container.querySelector('#filter-month');
     const filterBtns = container.querySelectorAll('.filter-btn');
 
-    function applyFilter() {
-        let filtered = [];
+    // Apakah tanggal ini masuk periode yang sedang dipilih
+    function inPeriod(date) {
         const now = new Date();
+        const txDate = new Date(date);
+        if (currentFilterType === 'today') {
+            return txDate.toDateString() === now.toDateString();
+        } else if (currentFilterType === 'week') {
+            // last 7 days including today
+            const diffDays = (now.getTime() - txDate.getTime()) / (1000 * 60 * 60 * 24);
+            return diffDays >= 0 && diffDays <= 7;
+        } else if (currentFilterType === 'month') {
+            return txDate.getMonth() === selectedMonth && txDate.getFullYear() === selectedYear;
+        }
+        return txDate.getFullYear() === selectedYear;
+    }
+
+    // Tampilkan laporan per supplier, kembalikan total uang yang keluar pada periode ini
+    function renderSupplierReport() {
+        const rows = new Map();
+        const total = { name: 'Total', cash: 0, credit: 0, paid: 0, debt: 0 };
+
+        purchases.forEach(pur => {
+            const name = (pur.supplierName || '-').trim();
+            const key = name.toLowerCase();
+            if (!rows.has(key)) rows.set(key, { name, cash: 0, credit: 0, paid: 0, debt: 0 });
+            const add = (column, amount) => {
+                rows.get(key)[column] += amount;
+                total[column] += amount;
+            };
+
+            if (inPeriod(pur.date)) add(pur.method === 'HUTANG' ? 'credit' : 'cash', pur.totalAmount);
+            pur.payments.filter(p => inPeriod(p.date)).forEach(p => add('paid', p.amount));
+            add('debt', store.getPurchaseDebt(pur));
+        });
+
+        const visible = [...rows.values()]
+            .filter(r => r.cash || r.credit || r.paid || r.debt)
+            .sort((a, b) => b.debt - a.debt || a.name.localeCompare(b.name));
+
+        const row = (r, bold) => `
+            <tr${bold ? ' style="font-weight: 700; background: var(--color-slate-50);"' : ''}>
+                <td class="font-medium">${esc(r.name)}</td>
+                <td>${window.formatCurrency(r.cash)}</td>
+                <td>${window.formatCurrency(r.credit)}</td>
+                <td>${window.formatCurrency(r.paid)}</td>
+                <td>${window.formatCurrency(r.cash + r.paid)}</td>
+                <td class="${r.debt > 0 ? 'text-danger font-bold' : ''}">${window.formatCurrency(r.debt)}</td>
+            </tr>`;
+
+        container.querySelector('#supplier-tbody').innerHTML = visible.length
+            ? visible.map(r => row(r)).join('') + row(total, true)
+            : '<tr><td colspan="6" class="text-center text-muted p-4">Belum ada pembelian pada periode ini.</td></tr>';
+
+        return total.cash + total.paid;
+    }
+
+    function applyFilter() {
         
         // Setup UI visibility
         const dropdownsContainer = container.querySelector('#filter-dropdowns');
@@ -375,27 +467,11 @@ window.renderFinance = function renderFinance() {
         });
 
         // Filter transactions
-        filtered = transactions.filter(trx => {
-            const txDate = new Date(trx.date);
-            if (currentFilterType === 'today') {
-                return txDate.toDateString() === now.toDateString();
-            } else if (currentFilterType === 'week') {
-                // last 7 days including today
-                const diffTime = now.getTime() - txDate.getTime();
-                const diffDays = diffTime / (1000 * 60 * 60 * 24); 
-                return diffDays >= 0 && diffDays <= 7; 
-            } else if (currentFilterType === 'month') {
-                return txDate.getMonth() === selectedMonth && txDate.getFullYear() === selectedYear;
-            } else if (currentFilterType === 'year') {
-                return txDate.getFullYear() === selectedYear;
-            }
-            return true;
-        });
+        const filtered = transactions.filter(trx => inPeriod(trx.date));
 
         // Calculate stats
         let income = 0;
         let profit = 0;
-        let expense = 0;
 
         filtered.forEach(trx => {
             if (trx.method !== 'KASBON') {
@@ -406,26 +482,8 @@ window.renderFinance = function renderFinance() {
             }
         });
 
-        // Calculate expenses from supplier purchases
-        const filteredPurchases = store.getPurchases().filter(pur => {
-            const txDate = new Date(pur.date);
-            if (currentFilterType === 'today') {
-                return txDate.toDateString() === now.toDateString();
-            } else if (currentFilterType === 'week') {
-                const diffTime = now.getTime() - txDate.getTime();
-                const diffDays = diffTime / (1000 * 60 * 60 * 24); 
-                return diffDays >= 0 && diffDays <= 7; 
-            } else if (currentFilterType === 'month') {
-                return txDate.getMonth() === selectedMonth && txDate.getFullYear() === selectedYear;
-            } else if (currentFilterType === 'year') {
-                return txDate.getFullYear() === selectedYear;
-            }
-            return true;
-        });
-
-        filteredPurchases.forEach(pur => {
-            expense += pur.totalAmount || 0;
-        });
+        // Uang keluar = pembelian cash + pembayaran hutang (hutang yang belum dibayar tidak dihitung)
+        const expense = renderSupplierReport();
 
         // Update UI stats
         container.querySelector('#stat-income').textContent = window.formatCurrency(income);
