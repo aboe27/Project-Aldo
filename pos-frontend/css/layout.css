@@ -240,6 +240,7 @@
     overflow-y: auto;
     padding: var(--spacing-6);
     background-color: var(--bg-body);
+    background-image: url("../img/watermark.svg"); /* watermark toko; tertutup oleh card dan diam saat digulir */
     position: relative;
 }
 

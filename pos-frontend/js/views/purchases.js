@@ -19,7 +19,7 @@ window.renderPurchases = function renderPurchases() {
         <div id="tab-purchase" class="tab-pane active">
             <div style="display: flex; height: calc(100vh - 180px); gap: 20px;">
                 <!-- Left Side: Product Selection -->
-                <div style="flex: 2; display: flex; flex-direction: column; background: var(--bg-color); border: 1px solid var(--border-color); border-radius: var(--radius-lg); overflow: hidden;">
+                <div style="flex: 2; display: flex; flex-direction: column; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-lg); overflow: hidden;">
                     <div class="p-4 border-bottom">
                         <h3 class="mb-3" style="font-size: 1.1rem; font-weight: 600;">Pilih Barang dari Inventaris</h3>
                         <div class="input-icon">
@@ -35,7 +35,7 @@ window.renderPurchases = function renderPurchases() {
                 </div>
 
                 <!-- Right Side: Purchase Cart -->
-                <div style="flex: 1.2; display: flex; flex-direction: column; background: var(--bg-color); border: 1px solid var(--border-color); border-radius: var(--radius-lg); overflow: hidden;">
+                <div style="flex: 1.2; display: flex; flex-direction: column; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-lg); overflow: hidden;">
                     <div class="p-4 border-bottom bg-slate-50">
                         <h3 style="font-size: 1.1rem; font-weight: 600; margin: 0;">Keranjang Pembelian Supplier</h3>
                     </div>
