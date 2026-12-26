@@ -25,7 +25,7 @@ echo Untuk mematikan: tekan Ctrl + C, atau tutup jendela ini.
 echo.
 
 rem Tunggu backend dan tampilan siap (maksimal 60 detik), baru buka browser
-start "" /b powershell -NoProfile -WindowStyle Hidden -Command "for ($i = 0; $i -lt 60; $i++) { $ready = Get-NetTCPConnection -State Listen -LocalPort 3000,5000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique; if (@($ready).Count -eq 2) { Start-Process 'http://localhost:5000'; break }; Start-Sleep 1 }"
+start "" /b powershell -NoProfile -Command "for ($i = 0; $i -lt 60; $i++) { $ready = Get-NetTCPConnection -State Listen -LocalPort 3000,5000 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique; if (@($ready).Count -eq 2) { Start-Process 'http://localhost:5000'; break }; Start-Sleep 1 }"
 
 call npm start
 
