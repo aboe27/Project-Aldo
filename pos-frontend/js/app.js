@@ -38,7 +38,7 @@ function showToast(message, type = 'success') {
         <div class="toast-icon">
             <i data-lucide="${icon}"></i>
         </div>
-        <div class="toast-message">${message}</div>
+        <div class="toast-message">${esc(message)}</div>
     `;
 
     toastContainer.appendChild(toast);
@@ -64,6 +64,24 @@ function showToast(message, type = 'success') {
 }
 
 window.showToast = showToast;
+
+// Cegah klik ganda: tombol dikunci sampai proses simpan selesai
+async function runOnce(button, task) {
+    if (button.dataset.busy) return;
+    button.dataset.busy = '1';
+    button.disabled = true;
+    try {
+        await task();
+    } catch (error) {
+        console.error(error);
+        showToast(error.message || 'Terjadi kesalahan.', 'error');
+    } finally {
+        delete button.dataset.busy;
+        button.disabled = false;
+    }
+}
+
+window.runOnce = runOnce;
 
 class App {
     constructor() {
@@ -188,7 +206,7 @@ class App {
                         <i data-lucide="alert-triangle"></i>
                     </div>
                     <div class="content">
-                        <p><strong>Stok Menipis:</strong> ${item.name} (${item.code}) tersisa <strong>${item.stock} pcs</strong>.</p>
+                        <p><strong>Stok Menipis:</strong> ${esc(item.name)} (${esc(item.code)}) tersisa <strong>${item.stock} pcs</strong>.</p>
                         <div class="time">Segera lakukan restock</div>
                     </div>
                 </div>

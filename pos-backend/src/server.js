@@ -3,36 +3,45 @@ const cors = require('cors');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 require('dotenv').config();
+const crypto = require('crypto');
+const auth = require('./auth');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Default admin check on start
-async function initDb() {
-  const superadminRole = await prisma.role.findUnique({ where: { name: 'Superadmin' } });
-  
-  if (!superadminRole) return; // Wait for migration
+let sessionSecret;
 
+async function initDb() {
+  // Kunci penandatangan token login, dibuat sekali lalu disimpan
+  sessionSecret = await getSetting('session_secret');
+  if (!sessionSecret) {
+    sessionSecret = crypto.randomBytes(32).toString('hex');
+    await setSetting('session_secret', sessionSecret);
+  }
+
+  // Default admin check on start
+  const superadminRole = await prisma.role.findUnique({ where: { name: 'Superadmin' } });
   const admin = await prisma.user.findUnique({ where: { username: 'admin' } });
-  if (!admin) {
+  if (superadminRole && !admin) {
     await prisma.user.create({
       data: {
         name: 'Admin Utama',
         username: 'admin',
-        password: 'admin',
+        password: await auth.hashPassword('admin'),
         roleId: superadminRole.id,
         status: 'Aktif'
       }
     });
-  } else if (admin.password === '') {
-    await prisma.user.update({
-      where: { username: 'admin' },
-      data: { password: 'admin' }
-    });
+  }
+
+  // Password lama yang masih berupa teks biasa diacak; password untuk login tetap sama
+  for (const user of await prisma.user.findMany()) {
+    if (auth.isHashed(user.password)) continue;
+    const plain = user.password || (user.username === 'admin' ? 'admin' : crypto.randomBytes(16).toString('hex'));
+    await prisma.user.update({ where: { id: user.id }, data: { password: await auth.hashPassword(plain) } });
   }
 }
-initDb();
 
 // -------------------------------------------------------------
 // SYSTEM SETTINGS HELPER
@@ -48,6 +57,46 @@ async function setSetting(key, value) {
     update: { value: String(value) },
     create: { id: key, key, value: String(value) }
   });
+}
+
+// -------------------------------------------------------------
+// FINANCE HELPERS
+// -------------------------------------------------------------
+// Kesalahan input (bukan kerusakan server): dibalas dengan status 400
+class RequestError extends Error {}
+
+function sendError(res, label, error) {
+  if (error instanceof RequestError) return res.status(400).json({ error: error.message });
+  console.error(`${label} ERROR:`, error);
+  res.status(500).json({ error: 'Terjadi kesalahan di server' });
+}
+
+// db = client transaksi, supaya ikut dibatalkan jika langkah lain gagal
+async function addFinance(db, { income = 0, expense = 0 }) {
+  const finance = await db.finance.findFirst();
+  if (!finance) return db.finance.create({ data: { income, expense } });
+  return db.finance.update({
+    where: { id: finance.id },
+    data: { income: { increment: income }, expense: { increment: expense } }
+  });
+}
+
+// Catat stok masuk dari menu Inventaris agar muncul sebagai pengeluaran di laporan
+async function recordStockIn(db, product, qty, label) {
+  const totalAmount = qty * product.cost;
+  await db.supplierPurchase.create({
+    data: {
+      supplierName: label,
+      totalAmount,
+      items: { create: [{ productId: product.id, name: product.name, qty, cost: product.cost }] }
+    }
+  });
+  await addFinance(db, { expense: totalAmount });
+}
+
+// Laba = uang yang ditagih - modal. Total sudah dipotong diskon, poin, dan harga custom.
+function calcProfit(trx) {
+  return trx.total - trx.items.reduce((sum, i) => sum + i.cost * i.qty, 0);
 }
 
 // -------------------------------------------------------------
@@ -74,88 +123,218 @@ async function sendWhatsAppNotification(productName, remainingStock) {
 }
 
 // -------------------------------------------------------------
+// TELEGRAM NOTIFICATION
+// -------------------------------------------------------------
+async function sendTelegramNotification(productName, remainingStock) {
+  const enabled = await getSetting('telegram_enabled', 'false');
+  if (enabled !== 'true') return;
+
+  const token = await getSetting('telegram_token');
+  const chatId = await getSetting('telegram_chat_id');
+  if (!token || !chatId) return;
+
+  const text = `⚠️ *Peringatan Stok Menipis!*\n\nBarang: ${productName}\nSisa Stok: ${remainingStock}`;
+  const url = `https://api.telegram.org/bot${token}/sendMessage`;
+  
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: text,
+        parse_mode: 'Markdown'
+      })
+    });
+    if (!res.ok) console.error('Gagal mengirim Telegram. Status:', res.status);
+    else console.log('Notifikasi Telegram berhasil dikirim untuk', productName);
+  } catch (error) {
+    console.error('Error saat mengirim pesan Telegram:', error.message);
+  }
+}
+
+// -------------------------------------------------------------
 // AUTH
 // -------------------------------------------------------------
+const withoutPassword = ({ password, ...user }) => user;
+
+// Ambil hanya kolom yang boleh diisi dari luar
+function pick(body, keys) {
+  const data = {};
+  for (const key of keys) if (body?.[key] !== undefined) data[key] = body[key];
+  return data;
+}
+
 app.post('/api/auth/login', async (req, res) => {
-  const { username, password } = req.body;
-  const user = await prisma.user.findUnique({ 
-    where: { username },
-    include: { role: true } 
-  });
-  
-  if (!user) return res.status(401).json({ error: 'User not found' });
-  if (user.status === 'Nonaktif') return res.status(403).json({ error: 'Account disabled' });
-  
-  if (user.password && user.password !== password) {
-    return res.status(401).json({ error: 'Invalid password' });
+  const username = String(req.body?.username || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  const key = `${req.ip}|${username}`;
+  if (auth.isLocked(key)) {
+    return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi 5 menit lagi.' });
   }
 
-  res.json({ id: user.id, name: user.name, username: user.username, role: user.role });
+  const user = await prisma.user.findUnique({ where: { username }, include: { role: true } });
+  if (!user || !(await auth.verifyPassword(password, user.password))) {
+    auth.recordFailure(key);
+    return res.status(401).json({ error: 'Username atau password salah!' });
+  }
+  if (user.status === 'Nonaktif') return res.status(403).json({ error: 'Akun dinonaktifkan' });
+
+  auth.clearFailures(key);
+  res.json({
+    id: user.id, name: user.name, username: user.username, role: user.role,
+    token: auth.createToken(user, sessionSecret)
+  });
 });
+
+// Semua endpoint /api di bawah baris ini wajib login
+app.use('/api', async (req, res, next) => {
+  const token = (req.headers.authorization || '').replace(/^Bearer /, '');
+  const user = await auth.verifyToken(token, sessionSecret, id =>
+    prisma.user.findUnique({ where: { id }, include: { role: true } }));
+  if (!user) return res.status(401).json({ error: 'Sesi berakhir, silakan login lagi.' });
+
+  req.user = user;
+  req.isSuperadmin = user.role.name === 'Superadmin';
+  try { req.permissions = JSON.parse(user.role.permissions); } catch (e) { req.permissions = []; }
+  next();
+});
+
+// Cukup punya salah satu akses menu yang disebut (nama sama dengan menu di frontend)
+const allow = (...menus) => (req, res, next) => {
+  if (req.isSuperadmin || menus.some(m => req.permissions.includes(m))) return next();
+  res.status(403).json({ error: 'Anda tidak memiliki akses untuk tindakan ini.' });
+};
 
 // -------------------------------------------------------------
 // USERS
 // -------------------------------------------------------------
-app.get('/api/users', async (req, res) => {
+app.get('/api/users', allow('users'), async (req, res) => {
   const users = await prisma.user.findMany({ include: { role: true } });
-  res.json(users);
+  res.json(users.map(withoutPassword));
 });
 
-app.post('/api/users', async (req, res) => {
+// Username disimpan huruf kecil karena login juga mengubahnya ke huruf kecil
+async function cleanUserData(req) {
+  const data = pick(req.body, ['name', 'username', 'password', 'roleId', 'status']);
+  if (data.username !== undefined) data.username = String(data.username).trim().toLowerCase();
+  if (data.password !== undefined) {
+    if (String(data.password).length < 6) throw new RequestError('Password minimal 6 karakter');
+    data.password = await auth.hashPassword(String(data.password));
+  }
+  if (data.roleId !== undefined && !req.isSuperadmin) {
+    const role = await prisma.role.findUnique({ where: { id: String(data.roleId) } });
+    if (role && role.name === 'Superadmin') throw new RequestError('Hanya Superadmin yang boleh memberi role Superadmin');
+  }
+  return data;
+}
+
+// Akun Superadmin hanya boleh diubah oleh Superadmin
+async function findEditableUser(req) {
+  const user = await prisma.user.findUnique({ where: { id: req.params.id }, include: { role: true } });
+  if (!user) throw new RequestError('User tidak ditemukan');
+  if (user.role.name === 'Superadmin' && !req.isSuperadmin) {
+    throw new RequestError('Hanya Superadmin yang boleh mengubah akun Superadmin');
+  }
+  return user;
+}
+
+function sendUserError(res, error) {
+  if (error.code === 'P2002') return res.status(400).json({ error: 'Username sudah digunakan' });
+  sendError(res, 'USER', error);
+}
+
+app.post('/api/users', allow('users'), async (req, res) => {
   try {
-    const user = await prisma.user.create({ data: req.body });
-    res.json(user);
-  } catch(e) {
-    res.status(400).json({ error: 'Username may already exist' });
+    const data = await cleanUserData(req);
+    if (!data.password) throw new RequestError('Password wajib diisi');
+    res.json(withoutPassword(await prisma.user.create({ data, include: { role: true } })));
+  } catch (error) {
+    sendUserError(res, error);
   }
 });
 
-app.put('/api/users/:id', async (req, res) => {
-  const user = await prisma.user.update({
-    where: { id: req.params.id },
-    data: req.body
-  });
-  res.json(user);
+app.put('/api/users/:id', allow('users'), async (req, res) => {
+  try {
+    const target = await findEditableUser(req);
+    const data = await cleanUserData(req);
+    if (target.username === 'admin') {
+      // Akun utama tidak boleh terkunci
+      delete data.username;
+      delete data.roleId;
+      delete data.status;
+    }
+    res.json(withoutPassword(await prisma.user.update({ where: { id: target.id }, data, include: { role: true } })));
+  } catch (error) {
+    sendUserError(res, error);
+  }
 });
 
-app.delete('/api/users/:id', async (req, res) => {
-  const user = await prisma.user.findUnique({ where: { id: req.params.id } });
-  if (user && user.username === 'admin') {
-    return res.status(400).json({ error: 'Cannot delete default admin' });
+app.delete('/api/users/:id', allow('users'), async (req, res) => {
+  try {
+    const target = await findEditableUser(req);
+    if (target.username === 'admin') throw new RequestError('Akun admin utama tidak bisa dihapus');
+    await prisma.user.delete({ where: { id: target.id } });
+    res.json({ success: true });
+  } catch (error) {
+    sendUserError(res, error);
   }
-  await prisma.user.delete({ where: { id: req.params.id } });
-  res.json({ success: true });
 });
 
 // -------------------------------------------------------------
 // ROLES
 // -------------------------------------------------------------
-app.get('/api/roles', async (req, res) => {
+app.get('/api/roles', allow('users'), async (req, res) => {
   const roles = await prisma.role.findMany();
   res.json(roles);
 });
 
-app.post('/api/roles', async (req, res) => {
+function cleanRoleData(body) {
+  const data = pick(body, ['name', 'permissions']);
+  if (data.permissions !== undefined) {
+    let list = null;
+    try { list = JSON.parse(data.permissions); } catch (e) { /* ditolak di bawah */ }
+    if (!Array.isArray(list)) throw new RequestError('Hak akses tidak valid');
+  }
+  return data;
+}
+
+function sendRoleError(res, error) {
+  if (error.code === 'P2002') return res.status(400).json({ error: 'Nama role sudah ada' });
+  sendError(res, 'ROLE', error);
+}
+
+app.post('/api/roles', allow('users'), async (req, res) => {
   try {
-    const role = await prisma.role.create({ data: req.body });
-    res.json(role);
-  } catch (e) {
-    res.status(400).json({ error: 'Role may already exist' });
+    res.json(await prisma.role.create({ data: cleanRoleData(req.body) }));
+  } catch (error) {
+    sendRoleError(res, error);
   }
 });
 
-app.put('/api/roles/:id', async (req, res) => {
-  const role = await prisma.role.update({
-    where: { id: req.params.id },
-    data: req.body
-  });
-  res.json(role);
+app.put('/api/roles/:id', allow('users'), async (req, res) => {
+  try {
+    const role = await prisma.role.findUnique({ where: { id: req.params.id } });
+    if (!role) throw new RequestError('Role tidak ditemukan');
+    const data = cleanRoleData(req.body);
+    if (role.name === 'Superadmin') {
+      if (!req.isSuperadmin) throw new RequestError('Hanya Superadmin yang boleh mengubah role Superadmin');
+      delete data.name;
+    }
+    res.json(await prisma.role.update({ where: { id: role.id }, data }));
+  } catch (error) {
+    sendRoleError(res, error);
+  }
 });
 
-app.delete('/api/roles/:id', async (req, res) => {
+app.delete('/api/roles/:id', allow('users'), async (req, res) => {
   const role = await prisma.role.findUnique({ where: { id: req.params.id } });
   if (role && role.name === 'Superadmin') {
     return res.status(400).json({ error: 'Cannot delete Superadmin role' });
+  }
+  const userCount = await prisma.user.count({ where: { roleId: req.params.id } });
+  if (userCount > 0) {
+    return res.status(400).json({ error: `Role masih dipakai oleh ${userCount} user. Ganti role user tersebut dulu.` });
   }
   await prisma.role.delete({ where: { id: req.params.id } });
   res.json({ success: true });
@@ -176,104 +355,105 @@ async function generateNextProductCode() {
   return `BRG-${(maxId + 1).toString().padStart(3, '0')}`;
 }
 
+const PRODUCT_FIELDS = ['name', 'unit', 'stock', 'cost', 'price'];
+
 app.get('/api/inventory', async (req, res) => {
   const items = await prisma.product.findMany({ orderBy: { code: 'asc' } });
   res.json(items);
 });
 
-app.post('/api/inventory', async (req, res) => {
-  const data = { ...req.body, code: await generateNextProductCode() };
-  const item = await prisma.product.create({ data });
-  const addedCost = item.stock * item.cost;
-  let finance = await prisma.finance.findFirst();
-  if (!finance) finance = await prisma.finance.create({ data: { income: 0, expense: 0 } });
-  await prisma.finance.update({
-    where: { id: finance.id },
-    data: { expense: finance.expense + addedCost }
-  });
-  res.json(item);
+app.post('/api/inventory', allow('inventory'), async (req, res) => {
+  try {
+    const data = { ...pick(req.body, PRODUCT_FIELDS), code: await generateNextProductCode() };
+    const item = await prisma.$transaction(async (db) => {
+      const created = await db.product.create({ data });
+      if (created.stock > 0) await recordStockIn(db, created, created.stock, 'Stok Awal (Inventaris)');
+      return created;
+    });
+    res.json(item);
+  } catch (error) {
+    sendError(res, 'INVENTORY', error);
+  }
 });
 
-app.put('/api/inventory/:id', async (req, res) => {
-  const oldItem = await prisma.product.findUnique({ where: { id: req.params.id } });
-  const item = await prisma.product.update({
-    where: { id: req.params.id },
-    data: req.body
-  });
-  
-  if (oldItem && req.body.stock > oldItem.stock) {
-    const diff = req.body.stock - oldItem.stock;
-    const addedCost = diff * item.cost;
-    let finance = await prisma.finance.findFirst();
-    if (!finance) finance = await prisma.finance.create({ data: { income: 0, expense: 0 } });
-    await prisma.finance.update({
-      where: { id: finance.id },
-      data: { expense: finance.expense + addedCost }
+app.put('/api/inventory/:id', allow('inventory'), async (req, res) => {
+  try {
+    const item = await prisma.$transaction(async (db) => {
+      const oldItem = await db.product.findUnique({ where: { id: req.params.id } });
+      if (!oldItem) throw new RequestError('Barang tidak ditemukan');
+      const updated = await db.product.update({ where: { id: oldItem.id }, data: pick(req.body, PRODUCT_FIELDS) });
+      const added = updated.stock - oldItem.stock;
+      if (added > 0) await recordStockIn(db, updated, added, 'Restock (Inventaris)');
+      return updated;
     });
+    res.json(item);
+  } catch (error) {
+    sendError(res, 'INVENTORY', error);
   }
-
-  res.json(item);
 });
 
 // Unit splitting
-app.post('/api/inventory/split', async (req, res) => {
-  const { sourceId, targetName, targetCost, targetPrice, conversionRate } = req.body;
-  
-  const source = await prisma.product.findUnique({ where: { id: sourceId } });
-  if (!source || source.stock < 1) return res.status(400).json({ error: 'Invalid stock' });
+app.post('/api/inventory/split', allow('inventory'), async (req, res) => {
+  try {
+    const { sourceId, targetName, targetCost, targetPrice, conversionRate } = req.body;
+    if (!Number.isInteger(conversionRate) || conversionRate <= 0) throw new RequestError('Jumlah Pcs tidak valid');
+    const newCode = await generateNextProductCode();
 
-  // Update source
-  await prisma.product.update({
-    where: { id: sourceId },
-    data: { stock: source.stock - 1 }
-  });
+    await prisma.$transaction(async (db) => {
+      const { count } = await db.product.updateMany({
+        where: { id: sourceId, stock: { gte: 1 } },
+        data: { stock: { decrement: 1 } }
+      });
+      if (count === 0) throw new RequestError('Stok Dus kosong, tidak bisa memecah');
 
-  // Check target
-  const target = await prisma.product.findFirst({
-    where: { name: targetName, unit: 'Pcs' }
-  });
-
-  if (target) {
-    await prisma.product.update({
-      where: { id: target.id },
-      data: { stock: target.stock + conversionRate }
-    });
-  } else {
-    await prisma.product.create({
-      data: {
-        code: await generateNextProductCode(),
-        name: targetName,
-        stock: conversionRate,
-        cost: targetCost,
-        price: targetPrice,
-        unit: 'Pcs'
+      const target = await db.product.findFirst({ where: { name: targetName, unit: 'Pcs' } });
+      if (target) {
+        await db.product.update({
+          where: { id: target.id },
+          data: { stock: { increment: conversionRate } }
+        });
+      } else {
+        await db.product.create({
+          data: {
+            code: newCode,
+            name: targetName,
+            stock: conversionRate,
+            cost: targetCost,
+            price: targetPrice,
+            unit: 'Pcs'
+          }
+        });
       }
     });
+    res.json({ success: true });
+  } catch (error) {
+    sendError(res, 'SPLIT', error);
   }
-  res.json({ success: true });
 });
 
 // -------------------------------------------------------------
 // MEMBERS
 // -------------------------------------------------------------
-app.get('/api/members', async (req, res) => {
+const MEMBER_FIELDS = ['name', 'phone', 'points'];
+
+app.get('/api/members', allow('members', 'pos'), async (req, res) => {
   const items = await prisma.member.findMany();
   res.json(items);
 });
 
-app.post('/api/members', async (req, res) => {
+app.post('/api/members', allow('members'), async (req, res) => {
   try {
-    const item = await prisma.member.create({ data: req.body });
+    const item = await prisma.member.create({ data: pick(req.body, MEMBER_FIELDS) });
     res.json(item);
   } catch(e) {
     res.status(400).json({ error: 'Phone number already exists' });
   }
 });
 
-app.put('/api/members/:id', async (req, res) => {
+app.put('/api/members/:id', allow('members'), async (req, res) => {
   const item = await prisma.member.update({
     where: { id: req.params.id },
-    data: req.body
+    data: pick(req.body, MEMBER_FIELDS)
   });
   res.json(item);
 });
@@ -288,79 +468,66 @@ app.get('/api/top', async (req, res) => {
   res.json(items);
 });
 
-app.post('/api/top', async (req, res) => {
-  const item = await prisma.topCustomer.create({ data: req.body });
+app.post('/api/top', allow('top'), async (req, res) => {
+  const item = await prisma.topCustomer.create({ data: pick(req.body, ['name', 'phone', 'type', 'limit']) });
   res.json(item);
 });
 
-app.post('/api/top/:id/settle', async (req, res) => {
-  const { amount } = req.body;
-  const cust = await prisma.topCustomer.findUnique({ where: { id: req.params.id } });
-  if (!cust || amount <= 0) return res.status(400).json({ error: 'Invalid amount' });
+app.post('/api/top/:id/settle', allow('top'), async (req, res) => {
+  try {
+    const { amount } = req.body;
+    if (!Number.isInteger(amount) || amount <= 0) throw new RequestError('Nominal pelunasan tidak valid');
 
-  let newDebt = cust.debt - amount;
-  if (newDebt <= 0) {
-    newDebt = 0;
-    // Clear unpaid items
-    await prisma.topUnpaidItem.deleteMany({ where: { topCustomerId: cust.id } });
-  }
-  
-  await prisma.topCustomer.update({
-    where: { id: cust.id },
-    data: { debt: newDebt }
-  });
+    await prisma.$transaction(async (db) => {
+      const cust = await db.topCustomer.findUnique({ where: { id: req.params.id } });
+      if (!cust) throw new RequestError('Pelanggan tidak ditemukan');
+      if (amount > cust.debt) throw new RequestError('Nominal pelunasan melebihi total tagihan');
 
-  // Calculate historical margin for this customer's KASBON to find estimated cost
-  const kasbons = await prisma.transaction.findMany({
-      where: { memberId: cust.id, method: 'KASBON' },
-      include: { items: true }
-  });
-  let totalKasbonPrice = 0;
-  let totalKasbonCost = 0;
-  kasbons.forEach(k => {
-      k.items.forEach(i => {
-          totalKasbonPrice += (i.price * i.qty);
-          totalKasbonCost += (i.cost * i.qty);
+      await db.topCustomer.update({
+        where: { id: cust.id },
+        data: { debt: { decrement: amount } }
       });
-  });
-  let marginRatio = 0.2; // default 20% if no history
-  if (totalKasbonPrice > 0) {
-      marginRatio = (totalKasbonPrice - totalKasbonCost) / totalKasbonPrice;
-  }
-  const estimatedCost = Math.round(amount * (1 - marginRatio));
-
-  // Create PELUNASAN transaction so it shows up in Finance
-  await prisma.transaction.create({
-    data: {
-      reference: `LNS-${Date.now().toString().substring(5)}`,
-      total: amount,
-      discount: 0,
-      method: 'PELUNASAN',
-      memberId: cust.id,
-      isTop: true,
-      items: {
-         create: [
-             {
-                 productId: 'LUNAS',
-                 name: 'Pelunasan Kasbon',
-                 qty: 1,
-                 price: amount,
-                 cost: estimatedCost
-             }
-         ]
+      if (amount === cust.debt) {
+        await db.topUnpaidItem.deleteMany({ where: { topCustomerId: cust.id } });
       }
-    }
-  });
 
-  // Add income to Finance
-  let finance = await prisma.finance.findFirst();
-  if (!finance) finance = await prisma.finance.create({ data: { income: 0, expense: 0 } });
-  await prisma.finance.update({
-    where: { id: finance.id },
-    data: { income: finance.income + amount }
-  });
+      // Perkirakan modal dari riwayat KASBON pelanggan ini (setelah diskon)
+      const kasbons = await db.transaction.findMany({
+        where: { memberId: cust.id, method: 'KASBON' },
+        include: { items: true }
+      });
+      const kasbonTotal = kasbons.reduce((sum, k) => sum + k.total, 0);
+      const kasbonProfit = kasbons.reduce((sum, k) => sum + calcProfit(k), 0);
+      const marginRatio = kasbonTotal > 0 ? kasbonProfit / kasbonTotal : 0.2; // default 20% if no history
 
-  res.json({ success: true });
+      // Create PELUNASAN transaction so it shows up in Finance
+      await db.transaction.create({
+        data: {
+          reference: `LNS-${Date.now().toString().substring(5)}`,
+          total: amount,
+          discount: 0,
+          method: 'PELUNASAN',
+          memberId: cust.id,
+          isTop: true,
+          items: {
+            create: [{
+              productId: 'LUNAS',
+              name: 'Pelunasan Kasbon',
+              qty: 1,
+              price: amount,
+              cost: Math.round(amount * (1 - marginRatio))
+            }]
+          }
+        }
+      });
+
+      await addFinance(db, { income: amount });
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    sendError(res, 'SETTLE', error);
+  }
 });
 
 // -------------------------------------------------------------
@@ -376,7 +543,7 @@ async function generateNextTransactionRef() {
   return `INV-${yyyymmdd}-${randomStr}`;
 }
 
-app.get('/api/transactions', async (req, res) => {
+app.get('/api/transactions', allow('finance', 'members'), async (req, res) => {
   const trx = await prisma.transaction.findMany({
     include: { items: true },
     orderBy: { date: 'desc' }
@@ -384,106 +551,107 @@ app.get('/api/transactions', async (req, res) => {
   res.json(trx);
 });
 
-app.post('/api/transactions', async (req, res) => {
+app.post('/api/transactions', allow('pos'), async (req, res) => {
   try {
-      const { total, discount, method, memberId, pointsUsed, pointsEarned, isTop, items } = req.body;
-      
-      // 1. Reduce Stock and Check Threshold
-      const thresholdStr = await getSetting('wa_threshold', '5');
-      const threshold = parseInt(thresholdStr) || 5;
-      for (let item of items) {
-        const updatedProduct = await prisma.product.update({
-          where: { id: item.id },
+    const { total, method, memberId, items } = req.body;
+    const discount = req.body.discount || 0;
+    const pointsUsed = req.body.pointsUsed || 0;
+    const pointsEarned = req.body.pointsEarned || 0;
+    const isTop = req.body.isTop || false;
+
+    if (!Array.isArray(items) || items.length === 0) throw new RequestError('Keranjang kosong');
+    if (![total, discount, pointsUsed, pointsEarned].every(n => Number.isInteger(n) && n >= 0)) {
+      throw new RequestError('Nominal transaksi harus bilangan bulat');
+    }
+    if (!items.every(i => Number.isInteger(i.qty) && i.qty > 0)) throw new RequestError('Jumlah barang tidak valid');
+    if (method === 'KASBON' && !(isTop && memberId)) throw new RequestError('Kasbon hanya untuk pelanggan TOP');
+
+    // Semua langkah berhasil bersama, atau dibatalkan semua
+    const { trx, soldProducts } = await prisma.$transaction(async (db) => {
+      // 1. Reduce stock
+      const soldProducts = [];
+      const itemsWithCost = [];
+      for (const item of items) {
+        const { count } = await db.product.updateMany({
+          where: { id: item.id, stock: { gte: item.qty } },
           data: { stock: { decrement: item.qty } }
         });
-        
-        // Trigger WA Notification if stock drops below threshold
-        if (updatedProduct.stock <= threshold && (updatedProduct.stock + item.qty) > threshold) {
-          // Fire and forget (don't await) so it doesn't block transaction response
-          sendWhatsAppNotification(updatedProduct.name, updatedProduct.stock);
-        }
-      }
+        if (count === 0) throw new RequestError(`Stok ${item.name} tidak cukup`);
 
-      let finance = await prisma.finance.findFirst();
-      if (!finance) finance = await prisma.finance.create({ data: { income: 0, expense: 0 } });
+        const product = await db.product.findUnique({ where: { id: item.id } });
+        soldProducts.push(product);
+        itemsWithCost.push({ productId: item.id, name: item.name, qty: item.qty, price: item.price, cost: product.cost });
+      }
 
       // 2. Members points
       if (memberId && !isTop) {
-        const netPoints = (pointsEarned || 0) - (pointsUsed || 0);
-        await prisma.member.update({
+        const { count } = await db.member.updateMany({
+          where: { id: memberId, points: { gte: pointsUsed } },
+          data: { points: { increment: pointsEarned - pointsUsed } }
+        });
+        if (count === 0) throw new RequestError('Poin member tidak cukup');
+      }
+
+      if (method === 'KASBON') {
+        // 3. TOP Kasbon
+        const customer = await db.topCustomer.findUnique({ where: { id: memberId } });
+        if (!customer) throw new RequestError('Pelanggan TOP tidak ditemukan');
+        if (customer.debt + total > customer.limit) {
+          const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
+          throw new RequestError(`Melebihi limit kasbon ${customer.name}. Limit ${rupiah(customer.limit)}, utang saat ini ${rupiah(customer.debt)}`);
+        }
+        await db.topCustomer.update({
           where: { id: memberId },
           data: {
-            points: { increment: netPoints }
+            debt: { increment: total },
+            unpaidItems: { create: items.map(i => ({ name: i.name, qty: i.qty, price: i.price })) }
           }
         });
-      }
-
-      // 3. TOP Kasbon
-      if (isTop && method === 'KASBON') {
-        await prisma.topCustomer.update({
-          where: { id: memberId },
-          data: { debt: { increment: total } }
-        });
-        // Add unpaid items
-        for (let item of items) {
-          await prisma.topUnpaidItem.create({
-            data: {
-              topCustomerId: memberId,
-              name: item.name,
-              qty: item.qty,
-              price: item.price
-            }
-          });
-        }
       } else {
         // 4. Update Finance Income (if not Kasbon)
-        await prisma.finance.update({
-          where: { id: finance.id },
-          data: { income: finance.income + total }
-        });
+        await addFinance(db, { income: total });
       }
 
-      // 5. Fetch costs for accurate margin history
-      const itemsWithCost = await Promise.all(items.map(async i => {
-        const prod = await prisma.product.findUnique({ where: { id: i.id } });
-        return { productId: i.id, name: i.name, qty: i.qty, price: i.price, cost: prod ? prod.cost : 0 };
-      }));
-
-      // 6. Save Transaction
-      const trx = await prisma.transaction.create({
+      // 5. Save Transaction
+      const trx = await db.transaction.create({
         data: {
           reference: await generateNextTransactionRef(),
-          total, 
-          discount: discount || 0, 
-          method, 
-          memberId, 
-          pointsUsed: pointsUsed || 0, 
-          pointsEarned: pointsEarned || 0, 
-          isTop: isTop || false,
-          items: {
-            create: itemsWithCost
-          }
+          total, discount, method, memberId, pointsUsed, pointsEarned, isTop,
+          items: { create: itemsWithCost }
         }
       });
+      return { trx, soldProducts };
+    });
 
-      res.json(trx);
+    res.json(trx);
+
+    // 6. Notifikasi stok, hanya setelah transaksi benar-benar tersimpan
+    notifyLowStock(soldProducts).catch(e => console.error('Gagal memproses notifikasi stok:', e.message));
   } catch (error) {
-      console.error("TRANSACTION ERROR:", error);
-      res.status(500).json({ error: error.message || 'Internal Server Error' });
+    sendError(res, 'TRANSACTION', error);
   }
 });
+
+async function notifyLowStock(products) {
+  const waThreshold = parseInt(await getSetting('wa_threshold', '5')) || 5;
+  const tgThreshold = parseInt(await getSetting('telegram_threshold', '5')) || 5;
+  for (const product of products) {
+    if (product.stock <= waThreshold) sendWhatsAppNotification(product.name, product.stock);
+    if (product.stock <= tgThreshold) sendTelegramNotification(product.name, product.stock);
+  }
+}
 
 // -------------------------------------------------------------
 // SUPPLIERS & PURCHASES
 // -------------------------------------------------------------
-app.get('/api/suppliers', async (req, res) => {
+app.get('/api/suppliers', allow('purchases'), async (req, res) => {
   const suppliers = await prisma.supplier.findMany({
     orderBy: { name: 'asc' }
   });
   res.json(suppliers);
 });
 
-app.post('/api/suppliers', async (req, res) => {
+app.post('/api/suppliers', allow('purchases'), async (req, res) => {
   try {
     const { name, phone, address } = req.body;
     const supplier = await prisma.supplier.create({
@@ -491,11 +659,11 @@ app.post('/api/suppliers', async (req, res) => {
     });
     res.json(supplier);
   } catch (error) {
-    res.status(500).json({ error: error.message || 'Internal Server Error' });
+    res.status(500).json({ error: 'Terjadi kesalahan di server' });
   }
 });
 
-app.get('/api/purchases', async (req, res) => {
+app.get('/api/purchases', allow('purchases', 'finance'), async (req, res) => {
   const purchases = await prisma.supplierPurchase.findMany({
     include: { items: true },
     orderBy: { date: 'desc' }
@@ -503,49 +671,38 @@ app.get('/api/purchases', async (req, res) => {
   res.json(purchases);
 });
 
-app.post('/api/purchases', async (req, res) => {
+app.post('/api/purchases', allow('purchases'), async (req, res) => {
   try {
     const { supplierName, totalAmount, items } = req.body;
-    
-    // 1. Save Purchase Record
-    const purchase = await prisma.supplierPurchase.create({
-      data: {
-        supplierName,
-        totalAmount,
-        items: {
-          create: items.map(i => ({
-            productId: i.id,
-            name: i.name,
-            qty: i.qty,
-            cost: i.cost
-          }))
-        }
-      }
-    });
 
-    // 2. Update Stock and Cost
-    for (let item of items) {
-      await prisma.product.update({
-        where: { id: item.id },
-        data: { 
-          stock: { increment: item.qty },
-          cost: item.cost // Update HPP
+    const purchase = await prisma.$transaction(async (db) => {
+      // 1. Save Purchase Record
+      const saved = await db.supplierPurchase.create({
+        data: {
+          supplierName,
+          totalAmount,
+          items: {
+            create: items.map(i => ({ productId: i.id, name: i.name, qty: i.qty, cost: i.cost }))
+          }
         }
       });
-    }
 
-    // 3. Update Finance Expense
-    let finance = await prisma.finance.findFirst();
-    if (!finance) finance = await prisma.finance.create({ data: { income: 0, expense: 0 } });
-    await prisma.finance.update({
-      where: { id: finance.id },
-      data: { expense: finance.expense + totalAmount }
+      // 2. Update Stock and Cost (HPP)
+      for (const item of items) {
+        await db.product.update({
+          where: { id: item.id },
+          data: { stock: { increment: item.qty }, cost: item.cost }
+        });
+      }
+
+      // 3. Update Finance Expense
+      await addFinance(db, { expense: totalAmount });
+      return saved;
     });
 
     res.json(purchase);
   } catch (error) {
-    console.error("PURCHASE ERROR:", error);
-    res.status(500).json({ error: error.message || 'Internal Server Error' });
+    sendError(res, 'PURCHASE', error);
   }
 });
 
@@ -569,12 +726,10 @@ app.get('/api/finance', async (req, res) => {
   let todayProfit = 0;
 
   for (let trx of trxToday) {
+    // Kasbon baru dihitung saat dilunasi, sama seperti halaman Keuangan
+    if (trx.method === 'KASBON') continue;
     todayIncome += trx.total;
-    let profit = 0;
-    for (let item of trx.items) {
-      profit += (item.price - item.cost) * item.qty;
-    }
-    todayProfit += (profit - trx.discount);
+    todayProfit += calcProfit(trx);
   }
 
   // Dashboard Executive Alerts
@@ -595,27 +750,38 @@ app.get('/api/finance', async (req, res) => {
 // -------------------------------------------------------------
 // SYSTEM SETTINGS API
 // -------------------------------------------------------------
-app.get('/api/settings', async (req, res) => {
+// Hanya kunci ini yang boleh dibaca/diubah dari luar (session_secret tidak termasuk)
+const SETTING_KEYS = [
+  'wa_enabled', 'wa_phone', 'wa_api_key', 'wa_threshold',
+  'telegram_enabled', 'telegram_token', 'telegram_chat_id', 'telegram_threshold'
+];
+
+app.get('/api/settings', allow('settings'), async (req, res) => {
   const allSettings = await prisma.systemSetting.findMany();
   const result = {};
-  allSettings.forEach(s => { result[s.key] = s.value; });
+  allSettings.filter(s => SETTING_KEYS.includes(s.key)).forEach(s => { result[s.key] = s.value; });
   // Return defaults for keys that don't exist yet
   if (!result.wa_enabled) result.wa_enabled = 'false';
   if (!result.wa_phone) result.wa_phone = '';
   if (!result.wa_api_key) result.wa_api_key = '';
   if (!result.wa_threshold) result.wa_threshold = '5';
+  
+  if (!result.telegram_enabled) result.telegram_enabled = 'false';
+  if (!result.telegram_token) result.telegram_token = '';
+  if (!result.telegram_chat_id) result.telegram_chat_id = '';
+  if (!result.telegram_threshold) result.telegram_threshold = '5';
   res.json(result);
 });
 
-app.put('/api/settings', async (req, res) => {
-  const settings = req.body; // { key: value, key: value, ... }
+app.put('/api/settings', allow('settings'), async (req, res) => {
+  const settings = pick(req.body, SETTING_KEYS);
   for (const [key, value] of Object.entries(settings)) {
     await setSetting(key, value);
   }
   res.json({ success: true });
 });
 
-app.post('/api/settings/test-wa', async (req, res) => {
+app.post('/api/settings/test-wa', allow('settings'), async (req, res) => {
   const apiKey = await getSetting('wa_api_key');
   const phone = await getSetting('wa_phone');
   if (!apiKey || !phone) return res.status(400).json({ error: 'Nomor WA atau API Key belum diisi!' });
@@ -635,7 +801,47 @@ app.post('/api/settings/test-wa', async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log('Backend server running on http://localhost:' + PORT);
+app.post('/api/settings/test-tg', allow('settings'), async (req, res) => {
+  const token = await getSetting('telegram_token');
+  const chatId = await getSetting('telegram_chat_id');
+  if (!token || !chatId) return res.status(400).json({ error: 'Token Bot atau Chat ID belum diisi!' });
+
+  const text = `✅ *Tes Notifikasi ALDO PLASTIK*\n\nPesan ini menunjukkan bahwa koneksi Telegram Anda berhasil!`;
+  const url = `https://api.telegram.org/bot${token}/sendMessage`;
+  
+  try {
+    const result = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: text,
+        parse_mode: 'Markdown'
+      })
+    });
+    if (result.ok) {
+      res.json({ success: true, message: 'Pesan tes berhasil dikirim!' });
+    } else {
+      res.status(400).json({ error: 'Gagal mengirim. Cek Token dan Chat ID Anda.' });
+    }
+  } catch (error) {
+    res.status(500).json({ error: 'Koneksi gagal: ' + error.message });
+  }
 });
+
+// Kesalahan tak terduga: catat di server, jangan kirim detailnya ke browser
+app.use((error, req, res, next) => {
+  if (error.status >= 400 && error.status < 500) return res.status(error.status).json({ error: 'Permintaan tidak valid' });
+  console.error('SERVER ERROR:', error);
+  res.status(500).json({ error: 'Terjadi kesalahan di server' });
+});
+
+const PORT = process.env.PORT || 3000;
+initDb()
+  .then(() => app.listen(PORT, () => {
+    console.log('Backend server running on http://localhost:' + PORT);
+  }))
+  .catch(error => {
+    console.error('Gagal menyiapkan database:', error);
+    process.exit(1);
+  });

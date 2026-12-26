@@ -245,10 +245,10 @@ window.renderPOS = function renderPOS() {
         grid.innerHTML = items.map(item => `
             <div class="product-card ${item.stock <= 0 ? 'out-of-stock' : ''}" data-id="${item.id}">
                 <div class="d-flex justify-content-between w-100 mb-2">
-                    <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-1" style="font-size: 0.65rem;">${item.unit || '-'}</span>
+                    <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-1" style="font-size: 0.65rem;">${esc(item.unit || '-')}</span>
                     <div class="stock" style="font-size:0.75rem; ${item.stock <= 0 ? 'color: var(--color-danger-600); font-weight: bold;' : 'color:#64748b;'}">Stok: ${item.stock}</div>
                 </div>
-                <div class="name" title="${item.name}">${item.name}</div>
+                <div class="name" title="${esc(item.name)}">${esc(item.name)}</div>
                 <div class="price">${window.formatCurrency(item.price)}</div>
             </div>
         `).join('');
@@ -314,14 +314,14 @@ window.renderPOS = function renderPOS() {
                 <div class="cart-item">
                     <div class="cart-item-details">
                         <div class="d-flex align-items-center gap-2 mb-1">
-                            <div class="cart-item-name m-0">${item.name}</div>
-                            <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-1" style="font-size: 0.65rem;">${item.unit || '-'}</span>
+                            <div class="cart-item-name m-0">${esc(item.name)}</div>
+                            <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-1" style="font-size: 0.65rem;">${esc(item.unit || '-')}</span>
                         </div>
                         <div class="cart-item-price d-flex align-items-center gap-2">
                             <span class="price-display" data-index="${index}">
                                 ${hasCustom ? `<span style="text-decoration:line-through;color:var(--color-slate-400);font-size:0.7rem;">${window.formatCurrency(item.price)}</span> ` : ''}
                                 <span style="${hasCustom ? 'color:var(--color-primary-600);font-weight:600;' : ''}">${window.formatCurrency(usedPrice)}</span>
-                                / ${item.unit || 'unit'}
+                                / ${esc(item.unit || 'unit')}
                             </span>
                             <button class="btn-edit-price" data-index="${index}" title="Edit harga satuan" style="background:none;border:none;cursor:pointer;padding:2px;color:var(--color-primary-500);display:flex;align-items:center;">
                                 <i data-lucide="pencil" style="width:13px;height:13px"></i>
@@ -329,7 +329,7 @@ window.renderPOS = function renderPOS() {
                         </div>
                         <div class="price-edit-row hidden" data-edit-index="${index}" style="margin-top:4px;">
                             <div class="d-flex align-items-center gap-2">
-                                <input type="text" inputmode="numeric" class="form-control input-edit-price" data-index="${index}" value="${usedPrice}" style="width:100px;height:26px;padding:2px 6px;font-size:12px;">
+                                <input type="text" inputmode="numeric" class="form-control input-edit-price" data-index="${index}" value="${usedPrice.toLocaleString('id-ID')}" style="width:100px;height:26px;padding:2px 6px;font-size:12px;">
                                 <button class="btn btn-primary btn-sm btn-confirm-price" data-index="${index}" style="font-size:11px;padding:2px 8px;height:26px;">OK</button>
                                 <button class="btn btn-secondary btn-sm btn-reset-price" data-index="${index}" style="font-size:11px;padding:2px 8px;height:26px;">Reset</button>
                             </div>
@@ -352,7 +352,7 @@ window.renderPOS = function renderPOS() {
                         </div>
                         <div class="total-edit-row hidden" data-total-edit-index="${index}" style="margin-top:4px;">
                             <div class="d-flex align-items-center gap-1">
-                                <input type="text" inputmode="numeric" class="form-control input-edit-total" data-index="${index}" value="${displayTotal}" style="width:90px;height:24px;padding:2px 4px;font-size:11px;">
+                                <input type="text" inputmode="numeric" class="form-control input-edit-total" data-index="${index}" value="${displayTotal.toLocaleString('id-ID')}" style="width:90px;height:24px;padding:2px 4px;font-size:11px;">
                                 <button class="btn btn-primary btn-sm btn-confirm-total" data-index="${index}" style="font-size:10px;padding:1px 6px;height:24px;">OK</button>
                                 <button class="btn btn-secondary btn-sm btn-reset-total" data-index="${index}" style="font-size:10px;padding:1px 6px;height:24px;">X</button>
                             </div>
@@ -443,6 +443,15 @@ window.renderPOS = function renderPOS() {
 
         // Enter key on price input
         cartContainer.querySelectorAll('.input-edit-price').forEach(input => {
+            // Add live formatting for thousands separator
+            input.addEventListener('input', (e) => {
+                let val = e.target.value.replace(/[^0-9]/g, '');
+                if (val) {
+                    e.target.value = parseInt(val, 10).toLocaleString('id-ID');
+                } else {
+                    e.target.value = '';
+                }
+            });
             input.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
                     const idx = input.getAttribute('data-index');
@@ -494,6 +503,15 @@ window.renderPOS = function renderPOS() {
 
         // Enter key on total input
         cartContainer.querySelectorAll('.input-edit-total').forEach(input => {
+            // Add live formatting for thousands separator
+            input.addEventListener('input', (e) => {
+                let val = e.target.value.replace(/[^0-9]/g, '');
+                if (val) {
+                    e.target.value = parseInt(val, 10).toLocaleString('id-ID');
+                } else {
+                    e.target.value = '';
+                }
+            });
             input.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
                     const idx = input.getAttribute('data-index');
@@ -515,7 +533,7 @@ window.renderPOS = function renderPOS() {
             return unitPrice * item.qty;
         };
         const subtotal = cart.reduce((sum, item) => sum + getLineTotal(item), 0);
-        const discountAmount = subtotal * (discountPercent / 100);
+        const discountAmount = Math.round(subtotal * (discountPercent / 100));
         let currentTotal = subtotal - discountAmount;
 
         const pointContainer = container.querySelector('#point-redemption-container');
@@ -612,7 +630,7 @@ window.renderPOS = function renderPOS() {
             return up * i.qty;
         };
         const subtotal = cart.reduce((sum, item) => sum + getLineTot(item), 0);
-        const discountAmount = subtotal * (discountPercent / 100);
+        const discountAmount = Math.round(subtotal * (discountPercent / 100));
         const totalBeforePoints = subtotal - discountAmount;
         if (selectedMember) {
             let maxUsable = Math.min(selectedMember.points, totalBeforePoints);
@@ -652,8 +670,8 @@ window.renderPOS = function renderPOS() {
         memberListContainer.innerHTML = allCustomers.map(c => `
             <div class="d-flex justify-content-between align-items-center p-3 mb-2" style="border: 1px solid var(--border-color); border-radius: var(--radius-md);">
                 <div>
-                    <div class="text-semibold">${c.name} <span class="status-badge ${c.isTop ? 'warning' : 'info'} text-xs ml-2">${c.typeLabel}</span></div>
-                    <div class="text-xs text-muted">${c.phone}</div>
+                    <div class="text-semibold">${esc(c.name)} <span class="status-badge ${c.isTop ? 'warning' : 'info'} text-xs ml-2">${esc(c.typeLabel)}</span></div>
+                    <div class="text-xs text-muted">${esc(c.phone)}</div>
                 </div>
                 <button class="btn btn-primary btn-sm btn-select-member" data-id="${c.id}" data-type="${c.isTop ? 'top' : 'member'}">Pilih</button>
             </div>
@@ -795,7 +813,11 @@ window.renderPOS = function renderPOS() {
         cashInput.dispatchEvent(new Event('input'));
     });
 
+    let isSaving = false; // cegah klik ganda mencatat transaksi dua kali
     btnConfirmPayment.addEventListener('click', async () => {
+        if (isSaving) return;
+        isSaving = true;
+        btnConfirmPayment.disabled = true;
         const total = calculateTotal();
         const getLineTot = (i) => {
             if (i.customTotal !== null) return i.customTotal;
@@ -803,7 +825,7 @@ window.renderPOS = function renderPOS() {
             return up * i.qty;
         };
         const subtotal = cart.reduce((s, i) => s + getLineTot(i), 0);
-        const discountAmount = subtotal * (discountPercent/100);
+        const discountAmount = Math.round(subtotal * (discountPercent / 100));
         
         // Calculate earned points (0.5% of total, if total >= 100000, for regular members only)
         let earned = 0;
@@ -818,7 +840,7 @@ window.renderPOS = function renderPOS() {
             if (item.customTotal !== null) {
                 effectivePrice = Math.round(item.customTotal / item.qty);
             }
-            return { ...item, price: effectivePrice };
+            return { ...item, originalPrice: item.price, price: effectivePrice, customTotal: item.customTotal !== undefined ? item.customTotal : null };
         });
         const tx = {
             items: txItems,
@@ -841,7 +863,9 @@ window.renderPOS = function renderPOS() {
             if (!savedTx) throw new Error("Gagal menyimpan transaksi (Response kosong)");
             if (savedTx.error) throw new Error(savedTx.error);
         } catch(e) {
-            window.showToast('Kesalahan dari server: ' + e.message, 'error');
+            isSaving = false;
+            btnConfirmPayment.disabled = false;
+            window.showToast('Transaksi gagal: ' + e.message, 'error');
             return;
         }
 
@@ -852,7 +876,7 @@ window.renderPOS = function renderPOS() {
                 <h3 style="margin:0; font-size: 16px; font-weight: bold;">ALDO PLASTIK</h3>
                 <p style="margin:0; font-size: 12px; color: #666;">Jl. Contoh Alamat No. 123</p>
                 <div style="border-bottom: 1px dashed #ccc; margin: 8px 0;"></div>
-                <p style="margin:0; font-size: 12px; text-align: left;">No. Ref: ${savedTx.reference}</p>
+                <p style="margin:0; font-size: 12px; text-align: left;">No. Ref: ${esc(savedTx.reference)}</p>
                 <p style="margin:0; font-size: 12px; text-align: left;">Tgl: ${date}</p>
                 <p style="margin:0; font-size: 12px; text-align: left;">Kasir: Admin Utama</p>
                 <div style="border-bottom: 1px dashed #ccc; margin: 8px 0;"></div>
@@ -861,11 +885,27 @@ window.renderPOS = function renderPOS() {
         `;
         
         tx.items.forEach(item => {
+            const hasCustomPrice = item.customTotal == null && item.originalPrice && item.originalPrice !== item.price;
+            const hasCustomTotal = item.customTotal != null;
+            
+            const displayOriginalPrice = window.formatCurrency(item.originalPrice || item.price);
+            const displayEffectivePrice = window.formatCurrency(item.price);
+            
+            const displayOriginalTotal = window.formatCurrency(item.qty * (item.originalPrice || item.price));
+            const displayEffectiveTotal = window.formatCurrency(item.customTotal != null ? item.customTotal : (item.qty * item.price));
+
             receiptHTML += `
-                <tr><td colspan="2" style="padding-bottom: 4px;">${item.name}</td></tr>
+                <tr><td colspan="2" style="padding-bottom: 4px;">${esc(item.name)}</td></tr>
                 <tr>
-                    <td style="color: #666;">${item.qty} x ${window.formatCurrency(item.price)}</td>
-                    <td style="text-align: right;">${window.formatCurrency(item.qty * item.price)}</td>
+                    <td style="color: #666;">
+                        ${item.qty} x 
+                        ${hasCustomPrice ? `<span style="text-decoration:line-through; font-size:10px;">${displayOriginalPrice}</span> ` : ''}
+                        ${hasCustomPrice ? displayEffectivePrice : displayOriginalPrice}
+                    </td>
+                    <td style="text-align: right;">
+                        ${hasCustomTotal ? `<span style="text-decoration:line-through; font-size:10px;">${displayOriginalTotal}</span><br>` : ''}
+                        ${displayEffectiveTotal}
+                    </td>
                 </tr>
             `;
         });
@@ -890,7 +930,7 @@ window.renderPOS = function renderPOS() {
                     <td style="font-weight: bold; font-size: 14px; padding-top: 8px;">Total</td>
                     <td style="font-weight: bold; font-size: 14px; text-align: right; padding-top: 8px;">${window.formatCurrency(tx.total)}</td>
                 </tr>
-                <tr><td style="padding-top: 8px;">Metode: ${tx.method}</td><td></td></tr>
+                <tr><td style="padding-top: 8px;">Metode: ${esc(tx.method)}</td><td></td></tr>
         `;
         
         if (tx.method === 'CASH') {

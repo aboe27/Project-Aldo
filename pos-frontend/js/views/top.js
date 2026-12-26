@@ -114,7 +114,7 @@ window.renderTOP = function renderTOP() {
                     
                     <div class="form-group">
                         <label class="form-label">Jumlah Pelunasan Diterima (Rp)</label>
-                        <input type="number" class="form-control form-control-lg" id="settle-top-amount" placeholder="0">
+                        <input type="text" inputmode="numeric" class="form-control form-control-lg" id="settle-top-amount" placeholder="0">
                         <div class="mt-2 text-right">
                             <button class="btn btn-secondary btn-sm" id="btn-settle-full">Lunas Penuh</button>
                         </div>
@@ -165,9 +165,9 @@ window.renderTOP = function renderTOP() {
     function renderRows(items) {
         tbody.innerHTML = items.map(item => `
             <tr>
-                <td class="text-semibold">${item.name}</td>
-                <td>${item.phone}</td>
-                <td><span class="status-badge warning">${item.type}</span></td>
+                <td class="text-semibold">${esc(item.name)}</td>
+                <td>${esc(item.phone)}</td>
+                <td><span class="status-badge warning">${esc(item.type)}</span></td>
                 <td class="currency-text text-danger text-semibold">${window.formatCurrency(item.debt)}</td>
                 <td class="currency-text">${window.formatCurrency(item.limit)}</td>
                 <td>
@@ -218,7 +218,7 @@ window.renderTOP = function renderTOP() {
         addTopModal.classList.remove('active');
     });
 
-    container.querySelector('#btn-save-top').addEventListener('click', async () => {
+    container.querySelector('#btn-save-top').addEventListener('click', (e) => window.runOnce(e.currentTarget, async () => {
         const name = container.querySelector('#add-top-name').value;
         const phone = container.querySelector('#add-top-phone').value;
         const type = container.querySelector('#add-top-type').value;
@@ -244,7 +244,7 @@ window.renderTOP = function renderTOP() {
         
         // Refresh data (handled by store.subscribe in app.js, so just replace this view)
         container.replaceWith(window.renderTOP());
-    });
+    }));
 
     // Settle Debt Logic
     const settleModal = container.querySelector('#settle-top-modal');
@@ -263,17 +263,29 @@ window.renderTOP = function renderTOP() {
         settleModal.classList.add('active');
     }
 
+    const settleAmountInput = container.querySelector('#settle-top-amount');
+
+    settleAmountInput.addEventListener('input', (e) => {
+        let val = e.target.value.replace(/[^0-9]/g, '');
+        if (val) {
+            e.target.value = parseInt(val, 10).toLocaleString('id-ID');
+        } else {
+            e.target.value = '';
+        }
+    });
+
     container.querySelector('#btn-close-settle-top').addEventListener('click', () => {
         settleModal.classList.remove('active');
     });
 
     container.querySelector('#btn-settle-full').addEventListener('click', () => {
-        container.querySelector('#settle-top-amount').value = currentSettleDebt;
+        settleAmountInput.value = currentSettleDebt.toLocaleString('id-ID');
     });
 
-    container.querySelector('#btn-confirm-settle').addEventListener('click', async () => {
+    container.querySelector('#btn-confirm-settle').addEventListener('click', (e) => window.runOnce(e.currentTarget, async () => {
         const id = container.querySelector('#settle-top-id').value;
-        const amount = parseInt(container.querySelector('#settle-top-amount').value) || 0;
+        const amountStr = settleAmountInput.value.replace(/[^0-9]/g, '');
+        const amount = parseInt(amountStr, 10) || 0;
 
         if (amount <= 0) {
             alert('Masukkan nominal pelunasan yang valid.');
@@ -293,7 +305,7 @@ window.renderTOP = function renderTOP() {
             // Re-render whole view to update stats
             container.replaceWith(window.renderTOP());
         }
-    });
+    }));
 
     // Detail Unpaid Items Logic
     const detailModal = container.querySelector('#detail-top-modal');
@@ -311,7 +323,7 @@ window.renderTOP = function renderTOP() {
             detailTbody.innerHTML = customer.unpaidItems.map(item => `
                 <tr>
                     <td class="text-xs text-muted">${new Date(item.date).toLocaleDateString()}</td>
-                    <td class="text-semibold">${item.name}</td>
+                    <td class="text-semibold">${esc(item.name)}</td>
                     <td>${item.qty}</td>
                     <td class="currency-text">${window.formatCurrency(item.price)}</td>
                     <td class="currency-text text-primary-600">${window.formatCurrency(item.price * item.qty)}</td>

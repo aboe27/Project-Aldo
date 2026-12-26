@@ -186,7 +186,7 @@ window.renderInventory = function renderInventory() {
         
         let html = `
             <div class="text-sm text-muted">
-                Menampilkan ${(currentPage - 1) * itemsPerPage + 1} - ${Math.min(currentPage * itemsPerPage, currentFilteredItems.length)} dari ${currentFilteredItems.length} data
+                Menampilkan ${currentFilteredItems.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1} - ${Math.min(currentPage * itemsPerPage, currentFilteredItems.length)} dari ${currentFilteredItems.length} data
             </div>
             <div class="d-flex gap-2 align-items-center">
                 <button class="btn btn-secondary btn-sm" id="btn-prev-page" ${currentPage === 1 ? 'disabled' : ''}>
@@ -235,9 +235,9 @@ window.renderInventory = function renderInventory() {
             } else {
                 tbody.innerHTML = pageItems.map(item => `
                     <tr>
-                        <td class="text-muted text-sm text-semibold">${item.code || ''}</td>
-                        <td class="text-semibold">${item.name || ''}</td>
-                        <td><span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'}">${item.unit || '-'}</span></td>
+                        <td class="text-muted text-sm text-semibold">${esc(item.code || '')}</td>
+                        <td class="text-semibold">${esc(item.name || '')}</td>
+                        <td><span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'}">${esc(item.unit || '-')}</span></td>
                         <td>
                             <span class="status-badge ${(item.stock || 0) < 5 ? 'danger' : 'success'}">${item.stock || 0}</span>
                         </td>
@@ -256,7 +256,7 @@ window.renderInventory = function renderInventory() {
             }
         } catch (e) {
             console.error('Error rendering rows:', e);
-            tbody.innerHTML = `<tr><td colspan="7" class="text-danger">Error memuat data: ${e.message}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="7" class="text-danger">Error memuat data: ${esc(e.message)}</td></tr>`;
         }
 
         // Attach Split Events
@@ -298,7 +298,10 @@ window.renderInventory = function renderInventory() {
 
     container.querySelector('#search-inventory').addEventListener('input', (e) => {
         const query = e.target.value.toLowerCase();
-        const filtered = inventory.filter(item => item.name.toLowerCase().includes(query));
+        const filtered = store.getInventory().filter(item => 
+            item.name.toLowerCase().includes(query) || 
+            (item.code && item.code.toLowerCase().includes(query))
+        );
         renderRows(filtered);
     });
 
@@ -306,7 +309,7 @@ window.renderInventory = function renderInventory() {
     const splitModal = container.querySelector('#split-modal');
     
     function openSplitModal(id) {
-        const item = inventory.find(i => i.id === id);
+        const item = store.getInventory().find(i => i.id === id);
         if(!item) return;
 
         if(item.stock < 1) {
@@ -335,7 +338,7 @@ window.renderInventory = function renderInventory() {
     // Auto calculate cost per pcs when conversion rate is typed
     container.querySelector('#split-conversion-rate').addEventListener('input', (e) => {
         const sourceId = container.querySelector('#split-source-id').value;
-        const sourceItem = inventory.find(i => i.id === sourceId);
+        const sourceItem = store.getInventory().find(i => i.id === sourceId);
         const rate = parseInt(e.target.value);
         if(sourceItem && rate > 0) {
             const costPerPcs = Math.floor(sourceItem.cost / rate);
@@ -343,7 +346,7 @@ window.renderInventory = function renderInventory() {
         }
     });
 
-    container.querySelector('#btn-confirm-split').addEventListener('click', () => {
+    container.querySelector('#btn-confirm-split').addEventListener('click', (e) => window.runOnce(e.currentTarget, async () => {
         const sourceId = container.querySelector('#split-source-id').value;
         const targetName = container.querySelector('#split-target-name').value;
         const rate = parseInt(container.querySelector('#split-conversion-rate').value);
@@ -355,22 +358,18 @@ window.renderInventory = function renderInventory() {
             return;
         }
 
-        const success = store.splitUnit(sourceId, targetName, cost, price, rate);
-        if(success) {
-            window.showToast('Pemecahan 1 Dus berhasil! Stok telah diperbarui.', 'success');
-            splitModal.classList.remove('active');
-            renderRows(store.getInventory());
-        } else {
-            window.showToast('Gagal memproses pemecahan stok.', 'error');
-        }
-    });
+        await store.splitUnit(sourceId, targetName, cost, price, rate);
+        window.showToast('Pemecahan 1 Dus berhasil! Stok telah diperbarui.', 'success');
+        splitModal.classList.remove('active');
+        renderRows(store.getInventory());
+    }));
 
     // Add/Edit Item Logic
     const itemModal = container.querySelector('#item-modal');
     
     function openItemModal(id = null) {
         if (id) {
-            const item = inventory.find(i => i.id === id);
+            const item = store.getInventory().find(i => i.id === id);
             if (!item) return;
             container.querySelector('#item-modal-title').textContent = 'Edit Barang';
             container.querySelector('#item-id').value = item.id;
@@ -401,7 +400,7 @@ window.renderInventory = function renderInventory() {
         itemModal.classList.remove('active');
     });
 
-    container.querySelector('#btn-save-item').addEventListener('click', async () => {
+    container.querySelector('#btn-save-item').addEventListener('click', (e) => window.runOnce(e.currentTarget, async () => {
         const id = container.querySelector('#item-id').value;
         const name = container.querySelector('#item-name').value;
         const unit = container.querySelector('#item-unit').value;
@@ -431,7 +430,7 @@ window.renderInventory = function renderInventory() {
             console.error(error);
             window.showToast('Terjadi kesalahan saat menyimpan barang.', 'error');
         }
-    });
+    }));
 
     // Initial attach
     renderRows(inventory);
@@ -440,7 +439,7 @@ window.renderInventory = function renderInventory() {
     const restockModal = container.querySelector('#restock-modal');
     
     function openRestockModal(id) {
-        const item = inventory.find(i => i.id === id);
+        const item = store.getInventory().find(i => i.id === id);
         if(!item) return;
         
         container.querySelector('#restock-item-id').value = item.id;
@@ -457,7 +456,7 @@ window.renderInventory = function renderInventory() {
         restockModal.classList.remove('active');
     });
 
-    container.querySelector('#btn-confirm-restock').addEventListener('click', async () => {
+    container.querySelector('#btn-confirm-restock').addEventListener('click', (e) => window.runOnce(e.currentTarget, async () => {
         const id = container.querySelector('#restock-item-id').value;
         const currentStock = parseInt(container.querySelector('#restock-item-current-stock').value) || 0;
         const addAmount = parseInt(container.querySelector('#restock-amount').value);
@@ -481,7 +480,7 @@ window.renderInventory = function renderInventory() {
             console.error(error);
             window.showToast('Gagal memproses restock.', 'error');
         }
-    });
+    }));
 
     return container;
 }

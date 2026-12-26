@@ -31,7 +31,7 @@ class Auth {
 
     checkAuth() {
         const activeUserStr = sessionStorage.getItem('activeUser');
-        if (activeUserStr) {
+        if (activeUserStr && sessionStorage.getItem('authToken')) {
             const user = JSON.parse(activeUserStr);
             this.showApp(user);
         } else {
@@ -65,6 +65,7 @@ class Auth {
             } else {
                 const user = await res.json();
                 // Success
+                sessionStorage.setItem('authToken', user.token);
                 sessionStorage.setItem('activeUser', JSON.stringify({
                     id: user.id,
                     name: user.name,
@@ -86,6 +87,8 @@ class Auth {
 
     handleLogout() {
         sessionStorage.removeItem('activeUser');
+        sessionStorage.removeItem('authToken');
+        window.store.clear();
         this.showLogin();
         window.location.hash = '#/dashboard';
     }
@@ -99,7 +102,7 @@ class Auth {
         
         if (nameEl && roleEl) {
             nameEl.textContent = user.name;
-            roleEl.textContent = user.role;
+            roleEl.textContent = user.role ? user.role.name : '-';
         }
 
         if (window.lucide) {
@@ -108,7 +111,7 @@ class Auth {
 
         // Wait for store to fetch data before navigating
         if (window.store && typeof window.store.fetchAll === 'function') {
-            window.store.fetchAll();
+            window.store.fetchAll().then(() => window.app && window.app.handleRoute());
         }
     }
 

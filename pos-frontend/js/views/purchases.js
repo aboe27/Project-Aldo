@@ -168,12 +168,13 @@ window.renderPurchases = function renderPurchases() {
     function renderSuppliers() {
         const datalist = container.querySelector('#supplier-options');
         const suppliers = store.getSuppliers();
-        datalist.innerHTML = suppliers.map(s => `<option value="${s.name}">`).join('');
+        datalist.innerHTML = suppliers.map(s => `<option value="${esc(s.name)}">`).join('');
     }
     renderSuppliers();
     
     // Listen for store changes to re-render suppliers if someone else added one
-    store.subscribe(() => {
+    const unsubscribe = store.subscribe(() => {
+        if (!container.isConnected) return unsubscribe(); // halaman sudah ditinggalkan
         renderSuppliers();
         const searchInput = container.querySelector('#search-history');
         if (searchInput) {
@@ -228,10 +229,10 @@ window.renderPurchases = function renderPurchases() {
         grid.innerHTML = items.map(item => `
             <div class="product-card" data-id="${item.id}" style="cursor:pointer; background:white; padding:12px; border:1px solid #e2e8f0; border-radius:8px; display:flex; flex-direction:column; align-items:center; text-align:center; transition:all 0.2s;">
                 <div class="d-flex justify-content-between w-100 mb-2">
-                    <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-1" style="font-size: 0.65rem;">${item.unit || '-'}</span>
+                    <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-1" style="font-size: 0.65rem;">${esc(item.unit || '-')}</span>
                     <div class="stock" style="font-size:0.75rem; color:#64748b;">Stok: ${item.stock}</div>
                 </div>
-                <div class="name" title="${item.name}" style="font-weight:600; font-size:0.9rem; margin-bottom:8px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${item.name}</div>
+                <div class="name" title="${esc(item.name)}" style="font-weight:600; font-size:0.9rem; margin-bottom:8px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${esc(item.name)}</div>
                 <div class="price" style="color:var(--color-primary-600); font-weight:700;">HPP: ${window.formatCurrency(item.cost)}</div>
             </div>
         `).join('');
@@ -295,9 +296,9 @@ window.renderPurchases = function renderPurchases() {
                 <div class="purchase-item" style="display: block; padding: 16px; margin-bottom: 12px; background: white; border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
                     <div class="d-flex justify-content-between align-items-start mb-3" style="display: flex; justify-content: space-between;">
                         <div>
-                            <div class="font-medium text-slate-800" style="font-size: 0.95rem; margin-bottom: 4px;">${item.name}</div>
+                            <div class="font-medium text-slate-800" style="font-size: 0.95rem; margin-bottom: 4px;">${esc(item.name)}</div>
                             <div class="d-flex align-items-center gap-2 text-xs text-muted">
-                                <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-0" style="font-size: 0.65rem;">${item.unit || '-'}</span>
+                                <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-0" style="font-size: 0.65rem;">${esc(item.unit || '-')}</span>
                                 <span>•</span>
                                 <span>Stok: ${item.currentStock}</span>
                             </div>
@@ -370,8 +371,8 @@ window.renderPurchases = function renderPurchases() {
                 cart[idx].cost = parseInt(val) || 0;
                 calculateTotal();
                 // update Subtotal text without full re-render
-                const parent = input.closest('.cart-item');
-                parent.querySelector('.subtotal-text').textContent = 'Subtotal: ' + window.formatCurrency(cart[idx].cost * cart[idx].qty);
+                const parent = input.closest('.purchase-item');
+                parent.querySelector('.subtotal-text').textContent = window.formatCurrency(cart[idx].cost * cart[idx].qty);
             });
             input.addEventListener('blur', () => {
                 updateCartUI(); // Full re-render on blur to ensure consistency
@@ -398,6 +399,12 @@ window.renderPurchases = function renderPurchases() {
             return;
         }
 
+        const noCost = cart.find(item => item.cost <= 0);
+        if (noCost) {
+            window.showToast(`Isi harga modal ${noCost.name} dulu!`, 'warning');
+            return;
+        }
+
         const totalAmount = calculateTotal();
         
         // Populate modal data
@@ -407,12 +414,12 @@ window.renderPurchases = function renderPurchases() {
         const tbody = container.querySelector('#confirm-items-list');
         tbody.innerHTML = cart.map((item, index) => {
             const cost = parseFloat(container.querySelector(`.input-cost[data-index="${index}"]`).value.replace(/\./g, ''));
-            const unitBadge = `<span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'}" style="font-size: 0.65rem; margin-left: 6px; padding: 2px 6px;">${item.unit || '-'}</span>`;
+            const unitBadge = `<span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'}" style="font-size: 0.65rem; margin-left: 6px; padding: 2px 6px;">${esc(item.unit || '-')}</span>`;
             return `
                 <tr>
                     <td>
                         <div class="d-flex align-items-center">
-                            <span>${item.name}</span>
+                            <span>${esc(item.name)}</span>
                             ${unitBadge}
                         </div>
                     </td>
@@ -539,10 +546,10 @@ window.renderPurchases = function renderPurchases() {
         tbody.innerHTML = filtered.map(pur => `
             <tr>
                 <td class="text-muted text-sm">${new Date(pur.date).toLocaleString('id-ID')}</td>
-                <td class="font-medium">${pur.supplierName || '-'}</td>
+                <td class="font-medium">${esc(pur.supplierName || '-')}</td>
                 <td class="text-danger font-bold">${window.formatCurrency(pur.totalAmount || 0)}</td>
                 <td class="text-xs text-muted">
-                    ${(pur.items || []).map(i => `<span style="display:inline-block; margin-right:8px; margin-bottom:4px; padding:2px 6px; background:#f1f5f9; border-radius:4px;">${i.name} (${i.qty})</span>`).join('')}
+                    ${(pur.items || []).map(i => `<span style="display:inline-block; margin-right:8px; margin-bottom:4px; padding:2px 6px; background:#f1f5f9; border-radius:4px;">${esc(i.name)} (${i.qty})</span>`).join('')}
                 </td>
             </tr>
         `).join('');

@@ -48,6 +48,7 @@
     transition: all var(--transition-fast);
     font-size: var(--font-size-sm);
     line-height: 1.25rem;
+    white-space: nowrap;
 }
 
 .btn:disabled {
@@ -55,9 +56,10 @@
     cursor: not-allowed;
 }
 
-.btn i {
+.btn i, .btn svg {
     width: 16px;
     height: 16px;
+    flex-shrink: 0;
 }
 
 .btn-primary {

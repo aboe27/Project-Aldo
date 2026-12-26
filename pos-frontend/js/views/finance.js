@@ -2,6 +2,8 @@ window.renderFinance = function renderFinance() {
     const store = window.store;
     const transactions = store.getTransactions();
     const finance = store.getFinance(); // Gets today's stats from our mock store
+    const topCustomers = store.data.topCustomers || [];
+    const totalDebt = topCustomers.reduce((sum, c) => sum + c.debt, 0);
     
     const inventory = store.getInventory();
     const currentDate = new Date();
@@ -9,6 +11,10 @@ window.renderFinance = function renderFinance() {
     let selectedMonth = currentDate.getMonth();
     let selectedYear = currentDate.getFullYear();
     const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    
+    let currentPage = 1;
+    const itemsPerPage = 20;
+    let filteredTransactions = [];
 
     const container = document.createElement('div');
     
@@ -66,6 +72,16 @@ window.renderFinance = function renderFinance() {
                         <div class="value text-success" id="stat-profit">Rp 0</div>
                     </div>
                 </div>
+
+                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                    <div class="stat-icon warning">
+                        <i data-lucide="clock"></i>
+                    </div>
+                    <div class="stat-details">
+                        <h3>Total Piutang (TOP)</h3>
+                        <div class="value text-warning" id="stat-debt">${window.formatCurrency(totalDebt)}</div>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -94,6 +110,8 @@ window.renderFinance = function renderFinance() {
                     </tbody>
                 </table>
             </div>
+            <div id="finance-pagination" class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top" style="padding: 16px;">
+                <!-- pagination injected here -->
             </div>
         </div>
         
@@ -118,21 +136,28 @@ window.renderFinance = function renderFinance() {
     `;
 
     const tbody = container.querySelector('#finance-tbody');
+    const paginationContainer = container.querySelector('#finance-pagination');
     
     function renderRows(items) {
         if(items.length === 0) {
             tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted p-4">Belum ada data transaksi.</td></tr>';
+            paginationContainer.innerHTML = '';
             return;
         }
 
         // Sort descending by date
         const sorted = [...items].sort((a, b) => new Date(b.date) - new Date(a.date));
+        
+        // Paginate
+        const start = (currentPage - 1) * itemsPerPage;
+        const end = start + itemsPerPage;
+        const paginated = sorted.slice(start, end);
 
-        tbody.innerHTML = sorted.map(item => `
+        tbody.innerHTML = paginated.map(item => `
             <tr>
                 <td class="text-muted">${new Date(item.date).toLocaleString('id-ID')}</td>
-                <td class="text-semibold text-sm">${item.reference || item.id}</td>
-                <td><span class="status-badge ${item.method === 'CASH' ? 'success' : 'info'}">${item.method}</span></td>
+                <td class="text-semibold text-sm">${esc(item.reference || item.id)}</td>
+                <td><span class="status-badge ${item.method === 'CASH' ? 'success' : 'info'}">${esc(item.method)}</span></td>
                 <td class="text-danger">-${window.formatCurrency(item.discount || 0)}</td>
                 <td class="currency-text text-semibold">${window.formatCurrency(item.total)}</td>
                 <td>
@@ -152,6 +177,57 @@ window.renderFinance = function renderFinance() {
                 }
             });
         });
+        
+        renderPaginationControls(items.length);
+    }
+    
+    function renderPaginationControls(totalItems) {
+        if (totalItems <= itemsPerPage) {
+            paginationContainer.innerHTML = '';
+            return;
+        }
+        
+        const totalPages = Math.ceil(totalItems / itemsPerPage);
+        
+        let html = `
+            <div class="text-sm text-muted">
+                Menampilkan ${(currentPage - 1) * itemsPerPage + 1} - ${Math.min(currentPage * itemsPerPage, totalItems)} dari ${totalItems} data
+            </div>
+            <div class="d-flex gap-1">
+                <button class="btn btn-secondary btn-sm" id="btn-prev-page" ${currentPage === 1 ? 'disabled' : ''}>
+                    <i data-lucide="chevron-left" style="width: 14px; height: 14px;"></i> Prev
+                </button>
+                <div class="d-flex align-items-center px-2 text-sm text-semibold">
+                    Page ${currentPage} of ${totalPages}
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btn-next-page" ${currentPage === totalPages ? 'disabled' : ''}>
+                    Next <i data-lucide="chevron-right" style="width: 14px; height: 14px;"></i>
+                </button>
+            </div>
+        `;
+        paginationContainer.innerHTML = html;
+        if (window.lucide) window.lucide.createIcons({ root: paginationContainer });
+        
+        const btnPrev = paginationContainer.querySelector('#btn-prev-page');
+        const btnNext = paginationContainer.querySelector('#btn-next-page');
+        
+        if (btnPrev) {
+            btnPrev.addEventListener('click', () => {
+                if (currentPage > 1) {
+                    currentPage--;
+                    renderRows(filteredTransactions);
+                }
+            });
+        }
+        
+        if (btnNext) {
+            btnNext.addEventListener('click', () => {
+                if (currentPage < totalPages) {
+                    currentPage++;
+                    renderRows(filteredTransactions);
+                }
+            });
+        }
     }
     
     function showReceipt(tx) {
@@ -161,7 +237,7 @@ window.renderFinance = function renderFinance() {
                 <h3 style="margin:0; font-size: 16px; font-weight: bold;">ALDO PLASTIK</h3>
                 <p style="margin:0; font-size: 12px; color: #666;">Jl. Contoh Alamat No. 123</p>
                 <div style="border-bottom: 1px dashed #ccc; margin: 8px 0;"></div>
-                <p style="margin:0; font-size: 12px; text-align: left;">No. Ref: ${tx.reference || tx.id}</p>
+                <p style="margin:0; font-size: 12px; text-align: left;">No. Ref: ${esc(tx.reference || tx.id)}</p>
                 <p style="margin:0; font-size: 12px; text-align: left;">Tgl: ${date}</p>
                 <p style="margin:0; font-size: 12px; text-align: left;">Kasir: Admin Utama</p>
                 <div style="border-bottom: 1px dashed #ccc; margin: 8px 0;"></div>
@@ -171,11 +247,27 @@ window.renderFinance = function renderFinance() {
         
         if (tx.items && Array.isArray(tx.items)) {
             tx.items.forEach(item => {
+                const hasCustomPrice = item.customTotal == null && item.originalPrice && item.originalPrice !== item.price;
+                const hasCustomTotal = item.customTotal != null;
+                
+                const displayOriginalPrice = window.formatCurrency(item.originalPrice || item.price);
+                const displayEffectivePrice = window.formatCurrency(item.price);
+                
+                const displayOriginalTotal = window.formatCurrency(item.qty * (item.originalPrice || item.price));
+                const displayEffectiveTotal = window.formatCurrency(item.customTotal != null ? item.customTotal : (item.qty * item.price));
+
                 receiptHTML += `
-                    <tr><td colspan="2" style="padding-bottom: 4px;">${item.name}</td></tr>
+                    <tr><td colspan="2" style="padding-bottom: 4px;">${esc(item.name)}</td></tr>
                     <tr>
-                        <td style="color: #666;">${item.qty} x ${window.formatCurrency(item.price)}</td>
-                        <td style="text-align: right;">${window.formatCurrency(item.qty * item.price)}</td>
+                        <td style="color: #666;">
+                            ${item.qty} x 
+                            ${hasCustomPrice ? `<span style="text-decoration:line-through; font-size:10px;">${displayOriginalPrice}</span> ` : ''}
+                            ${hasCustomPrice ? displayEffectivePrice : displayOriginalPrice}
+                        </td>
+                        <td style="text-align: right;">
+                            ${hasCustomTotal ? `<span style="text-decoration:line-through; font-size:10px;">${displayOriginalTotal}</span><br>` : ''}
+                            ${displayEffectiveTotal}
+                        </td>
                     </tr>
                 `;
             });
@@ -201,7 +293,7 @@ window.renderFinance = function renderFinance() {
                     <td style="font-weight: bold; font-size: 14px; padding-top: 8px;">Total</td>
                     <td style="font-weight: bold; font-size: 14px; text-align: right; padding-top: 8px;">${window.formatCurrency(tx.total)}</td>
                 </tr>
-                <tr><td style="padding-top: 8px;">Metode: ${tx.method}</td><td></td></tr>
+                <tr><td style="padding-top: 8px;">Metode: ${esc(tx.method)}</td><td></td></tr>
             </table>
             <div style="border-top: 1px dashed #ccc; margin: 8px 0; padding-top: 8px; text-align: center; font-size: 12px;">
                 <p style="margin:0;">Terima Kasih</p>
@@ -308,12 +400,9 @@ window.renderFinance = function renderFinance() {
         filtered.forEach(trx => {
             if (trx.method !== 'KASBON') {
                 income += trx.total;
-                let trxProfit = 0;
-                trx.items.forEach(item => {
-                    const cost = item.cost || 0;
-                    trxProfit += (item.price - cost) * item.qty;
-                });
-                profit += (trxProfit - trx.discount);
+                // Total sudah dipotong diskon & poin, jadi laba = total - modal
+                const modal = trx.items.reduce((sum, item) => sum + (item.cost || 0) * item.qty, 0);
+                profit += trx.total - modal;
             }
         });
 
@@ -343,7 +432,9 @@ window.renderFinance = function renderFinance() {
         container.querySelector('#stat-profit').textContent = window.formatCurrency(profit);
         container.querySelector('#stat-expense').textContent = window.formatCurrency(expense);
 
-        renderRows(filtered);
+        filteredTransactions = filtered;
+        currentPage = 1;
+        renderRows(filteredTransactions);
     }
 
     // Event listeners for filters

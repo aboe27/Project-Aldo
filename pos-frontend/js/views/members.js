@@ -133,8 +133,8 @@ window.renderMembers = function renderMembers() {
     function renderRows(items) {
         tbody.innerHTML = items.map(item => `
             <tr>
-                <td class="text-semibold">${item.phone}</td>
-                <td>${item.name}</td>
+                <td class="text-semibold">${esc(item.phone)}</td>
+                <td>${esc(item.name)}</td>
                 <td class="text-semibold text-primary-600">${item.points.toLocaleString('id-ID')} Poin</td>
                 <td>
                     <span class="status-badge ${item.points >= 10000 ? 'success' : 'info'}">
@@ -195,7 +195,7 @@ window.renderMembers = function renderMembers() {
         errorEl.textContent = '';
     });
 
-    container.querySelector('#btn-save-member').addEventListener('click', async () => {
+    container.querySelector('#btn-save-member').addEventListener('click', (e) => window.runOnce(e.currentTarget, async () => {
         const name = container.querySelector('#add-member-name').value.trim();
         const phone = container.querySelector('#add-member-phone').value.trim();
         const points = parseInt(container.querySelector('#add-member-points').value) || 0;
@@ -217,7 +217,7 @@ window.renderMembers = function renderMembers() {
         if(window.showToast) window.showToast('Member berhasil ditambahkan!', 'success');
         addModal.classList.remove('active');
         container.replaceWith(window.renderMembers());
-    });
+    }));
 
     // Edit Member Logic
     const editModal = container.querySelector('#edit-member-modal');
@@ -278,7 +278,7 @@ window.renderMembers = function renderMembers() {
         const tbody = container.querySelector('#history-member-tbody');
         
         // Find transactions related to this member
-        const transactions = store.getTransactions().filter(trx => trx.member === id && !trx.isTop);
+        const transactions = store.getTransactions().filter(trx => trx.memberId === id && !trx.isTop);
         
         // Build history rows based on points used and points earned
         let historyEntries = [];
@@ -286,7 +286,7 @@ window.renderMembers = function renderMembers() {
             if (trx.pointsUsed && trx.pointsUsed > 0) {
                 historyEntries.push({
                     date: trx.date,
-                    id: trx.id,
+                    id: trx.reference,
                     desc: 'Tukar Poin / Pembayaran',
                     points: -trx.pointsUsed
                 });
@@ -294,7 +294,7 @@ window.renderMembers = function renderMembers() {
             if (trx.pointsEarned && trx.pointsEarned > 0) {
                 historyEntries.push({
                     date: trx.date,
-                    id: trx.id,
+                    id: trx.reference,
                     desc: 'Reward Belanja',
                     points: trx.pointsEarned
                 });
@@ -310,7 +310,7 @@ window.renderMembers = function renderMembers() {
             tbody.innerHTML = historyEntries.map(entry => `
                 <tr>
                     <td class="text-xs">${new Date(entry.date).toLocaleString()}</td>
-                    <td class="text-xs font-mono">${entry.id}</td>
+                    <td class="text-xs font-mono">${esc(entry.id)}</td>
                     <td>${entry.desc}</td>
                     <td class="text-semibold ${entry.points > 0 ? 'text-success' : 'text-danger'}">
                         ${entry.points > 0 ? '+' : ''}${entry.points}

@@ -1,8 +1,42 @@
 // API-based Store Implementation
 const API_URL = `http://${window.location.hostname}:3000/api`;
 
+// Semua permintaan data lewat sini supaya token login selalu ikut terkirim
+async function apiFetch(url, options = {}) {
+    const token = sessionStorage.getItem('authToken');
+    const res = await fetch(url, {
+        ...options,
+        headers: { ...options.headers, Authorization: `Bearer ${token}` }
+    });
+    if (res.status === 401 && token && token === sessionStorage.getItem('authToken')) {
+        window.auth.handleLogout();
+        window.showToast('Sesi berakhir, silakan login lagi.', 'warning');
+    }
+    return res;
+}
+
+// Data untuk menu yang tidak boleh diakses role ini dianggap kosong
+async function loadData(path, fallback) {
+    const res = await apiFetch(`${API_URL}${path}`);
+    if (res.status === 403) return fallback;
+    if (!res.ok) throw new Error(`Gagal memuat ${path} (${res.status})`);
+    return res.json();
+}
+
+// Ubah karakter HTML menjadi teks biasa sebelum ditampilkan lewat innerHTML
+function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
+window.esc = esc;
+
 class Store {
     constructor() {
+        // Data dimuat setelah login (lihat Auth.showApp)
+        this.clear();
+        this.listeners = [];
+    }
+
+    clear() {
         this.data = {
             inventory: [],
             members: [],
@@ -14,13 +48,11 @@ class Store {
             purchases: [],
             finance: { income: 0, expense: 0, todayIncome: 0, todayProfit: 0 }
         };
-        this.listeners = [];
-        // Fetch all data on init
-        this.fetchAll();
     }
 
     subscribe(listener) {
         this.listeners.push(listener);
+        return () => { this.listeners = this.listeners.filter(l => l !== listener); };
     }
 
     emitChange() {
@@ -30,15 +62,15 @@ class Store {
     async fetchAll() {
         try {
             const [inv, mem, top, trx, users, roles, fin, purchases, suppliers] = await Promise.all([
-                fetch(`${API_URL}/inventory`).then(r => r.json()),
-                fetch(`${API_URL}/members`).then(r => r.json()),
-                fetch(`${API_URL}/top`).then(r => r.json()),
-                fetch(`${API_URL}/transactions`).then(r => r.json()),
-                fetch(`${API_URL}/users`).then(r => r.json()),
-                fetch(`${API_URL}/roles`).then(r => r.json()),
-                fetch(`${API_URL}/finance`).then(r => r.json()),
-                fetch(`${API_URL}/purchases`).then(r => r.json()),
-                fetch(`${API_URL}/suppliers`).then(r => r.json())
+                loadData('/inventory', []),
+                loadData('/members', []),
+                loadData('/top', []),
+                loadData('/transactions', []),
+                loadData('/users', []),
+                loadData('/roles', []),
+                loadData('/finance', this.data.finance),
+                loadData('/purchases', []),
+                loadData('/suppliers', [])
             ]);
             
             this.data.inventory = inv;
@@ -67,26 +99,44 @@ class Store {
     }
 
     async addInventory(item) {
-        const res = await fetch(`${API_URL}/inventory`, {
+        const res = await apiFetch(`${API_URL}/inventory`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(item)
         });
         const saved = await res.json();
+        if (!res.ok) throw new Error(saved.error || 'Gagal menambah barang');
         this.data.inventory.push(saved);
+        await this.refreshFinance();
         return saved;
     }
 
     async editInventory(id, updatedData) {
-        const res = await fetch(`${API_URL}/inventory/${id}`, {
+        const res = await apiFetch(`${API_URL}/inventory/${id}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(updatedData)
         });
         const updated = await res.json();
+        if (!res.ok) throw new Error(updated.error || 'Gagal memperbarui barang');
         const index = this.data.inventory.findIndex(i => i.id === id);
         if (index !== -1) this.data.inventory[index] = updated;
+        await this.refreshFinance();
         return true;
+    }
+
+    // Stok masuk dari Inventaris juga tercatat sebagai pengeluaran
+    async refreshFinance() {
+        try {
+            const [purchases, finance] = await Promise.all([
+                loadData('/purchases', []),
+                loadData('/finance', this.data.finance)
+            ]);
+            this.data.purchases = purchases;
+            this.data.finance = finance;
+        } catch (error) {
+            console.error('Gagal memperbarui data keuangan:', error);
+        }
     }
 
     async updateStock(id, qtyChange) {
@@ -97,16 +147,14 @@ class Store {
     }
 
     async splitUnit(sourceId, targetName, targetCost, targetPrice, conversionRate) {
-        const res = await fetch(`${API_URL}/inventory/split`, {
+        const res = await apiFetch(`${API_URL}/inventory/split`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ sourceId, targetName, targetCost, targetPrice, conversionRate })
         });
-        if (res.ok) {
-            await this.fetchAll();
-            return true;
-        }
-        return false;
+        if (!res.ok) throw new Error((await res.json()).error || 'Gagal memproses pemecahan stok.');
+        await this.fetchAll();
+        return true;
     }
 
     // -------------------------------------
@@ -115,7 +163,7 @@ class Store {
     getMembers() { return this.data.members; }
 
     async addMember(data) {
-        const res = await fetch(`${API_URL}/members`, {
+        const res = await apiFetch(`${API_URL}/members`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data)
@@ -131,7 +179,7 @@ class Store {
     }
 
     async editMember(id, updatedData) {
-        const res = await fetch(`${API_URL}/members/${id}`, {
+        const res = await apiFetch(`${API_URL}/members/${id}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(updatedData)
@@ -151,7 +199,7 @@ class Store {
     getTopCustomers() { return this.data.topCustomers; }
 
     async addTopCustomer(data) {
-        const res = await fetch(`${API_URL}/top`, {
+        const res = await apiFetch(`${API_URL}/top`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data)
@@ -164,16 +212,14 @@ class Store {
     }
 
     async settleTopDebt(id, amount) {
-        const res = await fetch(`${API_URL}/top/${id}/settle`, {
+        const res = await apiFetch(`${API_URL}/top/${id}/settle`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ amount })
         });
-        if (res.ok) {
-            await this.fetchAll();
-            return true;
-        }
-        return false;
+        if (!res.ok) throw new Error((await res.json()).error || 'Gagal memproses pelunasan.');
+        await this.fetchAll();
+        return true;
     }
 
     // -------------------------------------
@@ -182,7 +228,7 @@ class Store {
     getTransactions() { return this.data.transactions; }
 
     async addTransaction(trx) {
-        const res = await fetch(`${API_URL}/transactions`, {
+        const res = await apiFetch(`${API_URL}/transactions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(trx)
@@ -199,7 +245,7 @@ class Store {
     getSuppliers() { return this.data.suppliers; }
 
     async addSupplier(data) {
-        const res = await fetch(`${API_URL}/suppliers`, {
+        const res = await apiFetch(`${API_URL}/suppliers`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data)
@@ -214,7 +260,7 @@ class Store {
     }
 
     async addPurchase(data) {
-        const res = await fetch(`${API_URL}/purchases`, {
+        const res = await apiFetch(`${API_URL}/purchases`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data)
@@ -240,28 +286,26 @@ class Store {
     getUsers() { return this.data.users; }
 
     async addUser(data) {
-        const res = await fetch(`${API_URL}/users`, {
+        const res = await apiFetch(`${API_URL}/users`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data)
         });
-        if (!res.ok) {
-            alert('Gagal menambah user');
-            return null;
-        }
         const saved = await res.json();
+        if (!res.ok) throw new Error(saved.error || 'Gagal menambah user');
         this.data.users.push(saved);
         this.emitChange();
         return saved;
     }
 
     async updateUser(id, updatedData) {
-        const res = await fetch(`${API_URL}/users/${id}`, {
+        const res = await apiFetch(`${API_URL}/users/${id}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(updatedData)
         });
         const updated = await res.json();
+        if (!res.ok) throw new Error(updated.error || 'Gagal memperbarui user');
         const index = this.data.users.findIndex(u => u.id === id);
         if (index !== -1) {
             this.data.users[index] = updated;
@@ -271,7 +315,7 @@ class Store {
     }
 
     async deleteUser(id) {
-        const res = await fetch(`${API_URL}/users/${id}`, { method: 'DELETE' });
+        const res = await apiFetch(`${API_URL}/users/${id}`, { method: 'DELETE' });
         if (res.ok) {
             const index = this.data.users.findIndex(u => u.id === id);
             if (index !== -1) {
@@ -289,7 +333,7 @@ class Store {
     getRoles() { return this.data.roles; }
 
     async addRole(data) {
-        const res = await fetch(`${API_URL}/roles`, {
+        const res = await apiFetch(`${API_URL}/roles`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data)
@@ -305,7 +349,7 @@ class Store {
     }
 
     async updateRole(id, updatedData) {
-        const res = await fetch(`${API_URL}/roles/${id}`, {
+        const res = await apiFetch(`${API_URL}/roles/${id}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(updatedData)
@@ -320,7 +364,7 @@ class Store {
     }
 
     async deleteRole(id) {
-        const res = await fetch(`${API_URL}/roles/${id}`, { method: 'DELETE' });
+        const res = await apiFetch(`${API_URL}/roles/${id}`, { method: 'DELETE' });
         if (res.ok) {
             const index = this.data.roles.findIndex(r => r.id === id);
             if (index !== -1) {

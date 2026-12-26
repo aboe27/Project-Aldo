@@ -6,7 +6,7 @@ window.renderUsers = function renderUsers() {
     const container = document.createElement('div');
     
     // Generate role options dynamically
-    const roleOptions = roles.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+    const roleOptions = roles.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
     
     container.innerHTML = `
         <div class="card mb-4 p-2">
@@ -192,19 +192,20 @@ window.renderUsers = function renderUsers() {
     
     function renderUserRows(items) {
         userTbody.innerHTML = items.map(item => {
-            const roleName = item.role ? item.role.name : 'Unknown';
+            const role = roles.find(r => r.id === item.roleId);
+            const roleName = role ? role.name : 'Unknown';
             return `
             <tr>
-                <td class="text-semibold">${item.name}</td>
-                <td><span class="text-muted">@</span>${item.username}</td>
+                <td class="text-semibold">${esc(item.name)}</td>
+                <td><span class="text-muted">@</span>${esc(item.username)}</td>
                 <td>
                     <span class="status-badge ${roleName === 'Superadmin' ? 'danger' : 'info'}">
-                        ${roleName}
+                        ${esc(roleName)}
                     </span>
                 </td>
                 <td>
                     <span class="status-badge ${item.status === 'Aktif' ? 'success' : 'secondary'}">
-                        ${item.status || 'Aktif'}
+                        ${esc(item.status || 'Aktif')}
                     </span>
                 </td>
                 <td>
@@ -229,22 +230,27 @@ window.renderUsers = function renderUsers() {
                 const id = btn.getAttribute('data-id');
                 if (confirm('Yakin ingin menghapus pengguna ini?')) {
                     const success = await store.deleteUser(id);
-                    if (success && window.showToast) window.showToast('User berhasil dihapus!', 'success');
+                    if (success) {
+                        window.showToast('User berhasil dihapus!', 'success');
+                        refreshUserRows();
+                    }
                 }
             });
         });
     }
 
-    renderUserRows(users);
-
-    container.querySelector('#search-user').addEventListener('input', (e) => {
-        const query = e.target.value.toLowerCase();
+    // Tampilkan ulang daftar sesuai kata pencarian yang sedang aktif
+    function refreshUserRows() {
+        const query = container.querySelector('#search-user').value.toLowerCase();
         const filtered = users.filter(item => 
             item.name.toLowerCase().includes(query) || 
             item.username.toLowerCase().includes(query)
         );
         renderUserRows(filtered);
-    });
+    }
+
+    refreshUserRows();
+    container.querySelector('#search-user').addEventListener('input', refreshUserRows);
 
     const userModal = container.querySelector('#user-modal');
     
@@ -289,10 +295,10 @@ window.renderUsers = function renderUsers() {
 
     container.querySelector('#btn-close-user').addEventListener('click', () => userModal.classList.remove('active'));
 
-    container.querySelector('#btn-save-user').addEventListener('click', async () => {
+    container.querySelector('#btn-save-user').addEventListener('click', (e) => window.runOnce(e.currentTarget, async () => {
         const id = container.querySelector('#user-id').value;
         const name = container.querySelector('#user-name').value.trim();
-        const username = container.querySelector('#user-username').value.trim();
+        const username = container.querySelector('#user-username').value.trim().toLowerCase();
         const password = container.querySelector('#user-password').value;
         const roleId = container.querySelector('#user-role').value;
         const status = container.querySelector('#user-status').value || 'Aktif';
@@ -303,6 +309,11 @@ window.renderUsers = function renderUsers() {
         }
         if (username.includes(' ')) {
             alert('Username tidak boleh mengandung spasi!');
+            return;
+        }
+
+        if (password && password.length < 6) {
+            alert('Password minimal 6 karakter!');
             return;
         }
 
@@ -324,7 +335,8 @@ window.renderUsers = function renderUsers() {
             if(window.showToast) window.showToast('User baru ditambahkan!', 'success');
         }
         userModal.classList.remove('active');
-    });
+        refreshUserRows();
+    }));
 
     // --- ROLES LOGIC ---
     const roleTbody = container.querySelector('#role-tbody');
@@ -334,11 +346,11 @@ window.renderUsers = function renderUsers() {
             let perms = [];
             try { perms = JSON.parse(r.permissions); } catch(e) {}
             
-            const badges = perms.map(p => `<span class="status-badge success" style="margin-right:4px; font-size:10px;">${p.toUpperCase()}</span>`).join('');
+            const badges = perms.map(p => `<span class="status-badge success" style="margin-right:4px; font-size:10px;">${esc(p.toUpperCase())}</span>`).join('');
             
             return `
             <tr>
-                <td class="text-semibold">${r.name}</td>
+                <td class="text-semibold">${esc(r.name)}</td>
                 <td><div style="display:flex; flex-wrap:wrap; gap:4px;">${badges}</div></td>
                 <td>
                     <div class="d-flex gap-2">
@@ -362,13 +374,23 @@ window.renderUsers = function renderUsers() {
                 const id = btn.getAttribute('data-id');
                 if (confirm('Yakin ingin menghapus role ini? Pastikan tidak ada user yang sedang menggunakan role ini.')) {
                     const success = await store.deleteRole(id);
-                    if (success && window.showToast) window.showToast('Role berhasil dihapus!', 'success');
+                    if (success) {
+                        window.showToast('Role berhasil dihapus!', 'success');
+                        refreshRoles();
+                    }
                 }
             });
         });
     }
 
     renderRoleRows();
+
+    // Role berubah: perbarui daftar role, pilihan role, dan nama role di daftar user
+    function refreshRoles() {
+        renderRoleRows();
+        container.querySelector('#user-role').innerHTML = roles.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
+        refreshUserRows();
+    }
 
     const roleModal = container.querySelector('#role-modal');
     
@@ -407,7 +429,7 @@ window.renderUsers = function renderUsers() {
 
     container.querySelector('#btn-close-role').addEventListener('click', () => roleModal.classList.remove('active'));
 
-    container.querySelector('#btn-save-role').addEventListener('click', async () => {
+    container.querySelector('#btn-save-role').addEventListener('click', (e) => window.runOnce(e.currentTarget, async () => {
         const id = container.querySelector('#role-id').value;
         const name = container.querySelector('#role-name').value.trim();
         
@@ -435,7 +457,8 @@ window.renderUsers = function renderUsers() {
             if(window.showToast) window.showToast('Role baru ditambahkan!', 'success');
         }
         roleModal.classList.remove('active');
-    });
+        refreshRoles();
+    }));
 
     if (window.lucide) window.lucide.createIcons({root: container});
     return container;

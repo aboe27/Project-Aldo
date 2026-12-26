@@ -4,7 +4,7 @@ window.renderDashboard = function renderDashboard() {
     const inventory = store.getInventory();
     
     const lowStockItems = inventory.filter(item => item.stock < 5);
-    const topCustomers = store.data.topCustomers; // For unpaid mock
+    const topCustomers = store.data.topCustomers.filter(c => c.debt > 0);
 
     const container = document.createElement('div');
     container.className = 'dashboard-container';
@@ -45,17 +45,15 @@ window.renderDashboard = function renderDashboard() {
                             <tr>
                                 <th>Nama Barang</th>
                                 <th>Sisa Stok</th>
-                                <th>Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                             ${lowStockItems.length > 0 ? lowStockItems.map(item => `
                                 <tr>
-                                    <td class="text-semibold">${item.name}</td>
+                                    <td class="text-semibold">${esc(item.name)}</td>
                                     <td><span class="status-badge danger">${item.stock}</span></td>
-                                    <td><button class="btn btn-secondary btn-sm">Restock</button></td>
                                 </tr>
-                            `).join('') : `<tr><td colspan="3" class="text-center text-muted">Stok aman.</td></tr>`}
+                            `).join('') : `<tr><td colspan="2" class="text-center text-muted">Stok aman.</td></tr>`}
                         </tbody>
                     </table>
                 </div>
@@ -73,17 +71,15 @@ window.renderDashboard = function renderDashboard() {
                             <tr>
                                 <th>Pelanggan</th>
                                 <th>Tagihan</th>
-                                <th>Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                              ${topCustomers.length > 0 ? topCustomers.map(c => `
                                 <tr>
-                                    <td class="text-semibold">${c.name}</td>
+                                    <td class="text-semibold">${esc(c.name)}</td>
                                     <td class="text-danger text-semibold">${window.formatCurrency(c.debt)}</td>
-                                    <td><button class="btn btn-primary btn-sm">Tagih</button></td>
                                 </tr>
-                            `).join('') : `<tr><td colspan="3" class="text-center text-muted">Tidak ada tagihan jatuh tempo.</td></tr>`}
+                            `).join('') : `<tr><td colspan="2" class="text-center text-muted">Tidak ada tagihan jatuh tempo.</td></tr>`}
                         </tbody>
                     </table>
                 </div>
