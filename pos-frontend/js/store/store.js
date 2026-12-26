@@ -433,4 +433,8 @@ class Store {
     }
 }
 
+// Harga terendah yang boleh dipakai kasir. Belum diisi = harga modal.
+// Harga jual normal selalu boleh, walau di bawah modal. Sama dengan minSellPrice di server.js
+window.minSellPrice = item => Math.min(item.price, item.minPrice || item.cost);
+
 window.store = new Store();

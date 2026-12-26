@@ -355,7 +355,21 @@ async function generateNextProductCode() {
   return `BRG-${(maxId + 1).toString().padStart(3, '0')}`;
 }
 
-const PRODUCT_FIELDS = ['name', 'unit', 'stock', 'cost', 'price'];
+const PRODUCT_FIELDS = ['name', 'unit', 'stock', 'cost', 'price', 'minPrice'];
+
+const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
+
+// Harga terendah yang boleh dipakai kasir. Belum diisi = harga modal.
+// Harga jual normal selalu boleh, walau di bawah modal. Sama dengan minSellPrice di store.js
+const minSellPrice = p => Math.min(p.price, p.minPrice || p.cost);
+
+function checkMinPrice(product) {
+  if (!Number.isInteger(product.minPrice) || product.minPrice < 0) throw new RequestError('Batas minimal jual tidak valid');
+  if (product.minPrice > product.price) throw new RequestError('Batas minimal jual tidak boleh melebihi harga jual');
+}
+
+// Total satu baris keranjang; customTotal = total yang diketik kasir
+const lineTotal = i => i.customTotal ?? i.price * i.qty;
 
 app.get('/api/inventory', async (req, res) => {
   const items = await prisma.product.findMany({ orderBy: { code: 'asc' } });
@@ -367,6 +381,7 @@ app.post('/api/inventory', allow('inventory'), async (req, res) => {
     const data = { ...pick(req.body, PRODUCT_FIELDS), code: await generateNextProductCode() };
     const item = await prisma.$transaction(async (db) => {
       const created = await db.product.create({ data });
+      checkMinPrice(created);
       if (created.stock > 0) await recordStockIn(db, created, created.stock, 'Stok Awal (Inventaris)');
       return created;
     });
@@ -382,6 +397,7 @@ app.put('/api/inventory/:id', allow('inventory'), async (req, res) => {
       const oldItem = await db.product.findUnique({ where: { id: req.params.id } });
       if (!oldItem) throw new RequestError('Barang tidak ditemukan');
       const updated = await db.product.update({ where: { id: oldItem.id }, data: pick(req.body, PRODUCT_FIELDS) });
+      checkMinPrice(updated);
       const added = updated.stock - oldItem.stock;
       if (added > 0) await recordStockIn(db, updated, added, 'Restock (Inventaris)');
       return updated;
@@ -565,6 +581,12 @@ app.post('/api/transactions', allow('pos'), async (req, res) => {
       throw new RequestError('Nominal transaksi harus bilangan bulat');
     }
     if (!items.every(i => Number.isInteger(i.qty) && i.qty > 0)) throw new RequestError('Jumlah barang tidak valid');
+    if (!items.every(i => Number.isInteger(i.price) && i.price >= 0 && Number.isInteger(lineTotal(i)) && lineTotal(i) >= 0)) {
+      throw new RequestError('Harga barang tidak valid');
+    }
+    const subtotal = items.reduce((sum, i) => sum + lineTotal(i), 0);
+    if (total !== subtotal - discount - pointsUsed) throw new RequestError('Total tidak sesuai dengan harga barang');
+    if (pointsUsed > 0 && (!memberId || isTop)) throw new RequestError('Tukar poin hanya untuk member');
     if (method === 'KASBON' && !(isTop && memberId)) throw new RequestError('Kasbon hanya untuk pelanggan TOP');
 
     // Semua langkah berhasil bersama, atau dibatalkan semua
@@ -580,6 +602,11 @@ app.post('/api/transactions', allow('pos'), async (req, res) => {
         if (count === 0) throw new RequestError(`Stok ${item.name} tidak cukup`);
 
         const product = await db.product.findUnique({ where: { id: item.id } });
+        // Harga setelah diskon tidak boleh di bawah batas; saat ada diskon, selisih Rp 1 boleh karena pembulatan
+        const paid = lineTotal(item) - (subtotal ? discount * lineTotal(item) / subtotal : 0);
+        if (paid < minSellPrice(product) * item.qty - (discount ? 1 : 0)) {
+          throw new RequestError(`${product.name} di bawah batas minimal jual ${rupiah(minSellPrice(product))}`);
+        }
         soldProducts.push(product);
         itemsWithCost.push({ productId: item.id, name: item.name, qty: item.qty, price: item.price, cost: product.cost });
       }
@@ -598,7 +625,6 @@ app.post('/api/transactions', allow('pos'), async (req, res) => {
         const customer = await db.topCustomer.findUnique({ where: { id: memberId } });
         if (!customer) throw new RequestError('Pelanggan TOP tidak ditemukan');
         if (customer.debt + total > customer.limit) {
-          const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
           throw new RequestError(`Melebihi limit kasbon ${customer.name}. Limit ${rupiah(customer.limit)}, utang saat ini ${rupiah(customer.debt)}`);
         }
         await db.topCustomer.update({

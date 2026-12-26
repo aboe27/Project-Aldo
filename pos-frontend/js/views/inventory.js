@@ -35,6 +35,7 @@ window.renderInventory = function renderInventory() {
                             <th>Harga Modal</th>
                             <th>Harga Jual</th>
                             <th title="(Harga jual - harga modal) / harga jual">Margin</th>
+                            <th>Batas Min. Jual</th>
                             <th>Aksi</th>
                         </tr>
                     </thead>
@@ -155,6 +156,11 @@ window.renderInventory = function renderInventory() {
                             <input type="text" inputmode="numeric" class="form-control" id="item-price" placeholder="0">
                         </div>
                     </div>
+                    <div class="form-group">
+                        <label class="form-label" for="item-min-price">Batas Minimal Jual</label>
+                        <input type="text" inputmode="numeric" class="form-control" id="item-min-price" placeholder="Sama dengan harga modal">
+                        <small class="text-muted">Kasir tidak bisa menjual di bawah harga ini. Kalau kosong, batasnya harga modal.</small>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button class="btn btn-primary" id="btn-save-item">Simpan Barang</button>
@@ -176,6 +182,7 @@ window.renderInventory = function renderInventory() {
 
     container.querySelector('#item-cost').addEventListener('input', formatInputCurrency);
     container.querySelector('#item-price').addEventListener('input', formatInputCurrency);
+    container.querySelector('#item-min-price').addEventListener('input', formatInputCurrency);
     container.querySelector('#split-target-cost').addEventListener('input', formatInputCurrency);
     container.querySelector('#split-target-price').addEventListener('input', formatInputCurrency);
     
@@ -235,6 +242,13 @@ window.renderInventory = function renderInventory() {
         return `<span class="status-badge ${margin > 0 ? 'success' : 'danger'}">${text}%</span>`;
     }
 
+    // Merah kalau batasnya masih di bawah harga modal; abu-abu kalau belum diisi
+    function minPriceCell(item) {
+        if (!item.minPrice) return `<span style="color: var(--color-slate-400);" title="Belum diisi, kasir dibatasi harga modal">${window.formatCurrency(window.minSellPrice(item))}</span>`;
+        const rugi = item.minPrice < item.cost;
+        return `<span ${rugi ? 'style="color: var(--color-danger);" title="Di bawah harga modal"' : ''}>${window.formatCurrency(item.minPrice)}</span>`;
+    }
+
     function renderCurrentPage() {
         const start = (currentPage - 1) * itemsPerPage;
         const end = start + itemsPerPage;
@@ -242,7 +256,7 @@ window.renderInventory = function renderInventory() {
 
         try {
             if (pageItems.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">Tidak ada data barang.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">Tidak ada data barang.</td></tr>';
             } else {
                 tbody.innerHTML = pageItems.map(item => `
                     <tr>
@@ -255,6 +269,7 @@ window.renderInventory = function renderInventory() {
                         <td class="currency-text">${window.formatCurrency(item.cost || 0)}</td>
                         <td class="currency-text text-primary-600">${window.formatCurrency(item.price || 0)}</td>
                         <td>${marginBadge(item)}</td>
+                        <td class="currency-text">${minPriceCell(item)}</td>
                         <td>
                             <div class="d-flex gap-2">
                                 <button class="btn btn-success btn-sm btn-restock" data-id="${item.id}" title="Restock Barang"><i data-lucide="package-plus"></i></button>
@@ -268,7 +283,7 @@ window.renderInventory = function renderInventory() {
             }
         } catch (e) {
             console.error('Error rendering rows:', e);
-            tbody.innerHTML = `<tr><td colspan="8" class="text-danger">Error memuat data: ${esc(e.message)}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="9" class="text-danger">Error memuat data: ${esc(e.message)}</td></tr>`;
         }
 
         // Attach Split Events
@@ -391,6 +406,7 @@ window.renderInventory = function renderInventory() {
             container.querySelector('#item-stock').disabled = true; // Disable editing stock directly
             container.querySelector('#item-cost').value = item.cost ? item.cost.toLocaleString('id-ID') : '';
             container.querySelector('#item-price').value = item.price ? item.price.toLocaleString('id-ID') : '';
+            container.querySelector('#item-min-price').value = item.minPrice ? item.minPrice.toLocaleString('id-ID') : '';
         } else {
             container.querySelector('#item-modal-title').textContent = 'Tambah Barang Baru';
             container.querySelector('#item-id').value = '';
@@ -400,6 +416,7 @@ window.renderInventory = function renderInventory() {
             container.querySelector('#item-stock').disabled = false; // Enable adding stock for new items
             container.querySelector('#item-cost').value = '';
             container.querySelector('#item-price').value = '';
+            container.querySelector('#item-min-price').value = '';
         }
         itemModal.classList.add('active');
     }
@@ -425,7 +442,13 @@ window.renderInventory = function renderInventory() {
             return;
         }
 
-        const data = { name, unit, stock, cost, price };
+        const minPrice = parseInt(container.querySelector('#item-min-price').value.replace(/[^0-9]/g, '')) || 0;
+        if (minPrice > price) {
+            window.showToast('Batas minimal jual tidak boleh melebihi harga jual.', 'warning');
+            return;
+        }
+
+        const data = { name, unit, stock, cost, price, minPrice };
 
         try {
             if (id) {

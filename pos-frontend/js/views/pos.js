@@ -108,7 +108,7 @@ window.renderPOS = function renderPOS() {
                         <span class="text-sm text-muted">Diskon (%)</span>
                         <div class="d-flex align-items-center gap-2">
                             <span id="cart-discount-nominal" class="text-danger text-xs text-semibold">-Rp 0</span>
-                            <input type="number" id="input-discount" class="form-control text-center" style="width: 50px; padding: 2px; height: 26px; font-size: 12px;" min="0" max="100" value="0">
+                            <input type="number" id="input-discount" class="form-control text-center" style="width: 50px; padding: 2px; height: 26px; font-size: 12px;" min="0" max="100" step="any" value="0">
                         </div>
                     </div>
                 </div>
@@ -295,6 +295,37 @@ window.renderPOS = function renderPOS() {
         updateCartUI();
     }
 
+    // Tolak harga di bawah batas minimal jual, lalu isikan batasnya supaya tinggal ditekan OK
+    function rejectBelow(input, value, lowest) {
+        if (value >= lowest) return false;
+        window.showToast(`Paling rendah ${window.formatCurrency(lowest)}`, 'warning');
+        input.value = lowest.toLocaleString('id-ID');
+        input.focus();
+        input.select();
+        return true;
+    }
+
+    const getLineTotal = (item) => {
+        if (item.customTotal !== null) return item.customTotal;
+        return (item.customPrice !== null ? item.customPrice : item.price) * item.qty;
+    };
+
+    // Diskon berlaku rata ke semua barang, jadi dibatasi barang yang paling dekat ke batas minimalnya
+    function limitDiscount() {
+        let max = 100;
+        let limiter = null;
+        cart.forEach(item => {
+            const line = getLineTotal(item);
+            if (line <= 0) return;
+            const room = Math.max(0, Math.floor((line - window.minSellPrice(item) * item.qty) / line * 1000) / 10);
+            if (room < max) { max = room; limiter = item; }
+        });
+        if (discountPercent <= max) return;
+        discountPercent = max;
+        container.querySelector('#input-discount').value = max;
+        window.showToast(`Diskon paling besar ${max.toLocaleString('id-ID')}%, dibatasi ${limiter.name}`, 'warning');
+    }
+
     function updateCartUI() {
         const cartContainer = container.querySelector('#cart-items-container');
         
@@ -333,6 +364,7 @@ window.renderPOS = function renderPOS() {
                                 <button class="btn btn-primary btn-sm btn-confirm-price" data-index="${index}" style="font-size:11px;padding:2px 8px;height:26px;">OK</button>
                                 <button class="btn btn-secondary btn-sm btn-reset-price" data-index="${index}" style="font-size:11px;padding:2px 8px;height:26px;">Reset</button>
                             </div>
+                            <small class="text-muted" style="font-size:11px;">Paling rendah ${window.formatCurrency(window.minSellPrice(item))}</small>
                         </div>
                         <div class="cart-item-qty">
                             <button class="qty-btn btn-minus" data-index="${index}"><i data-lucide="minus" style="width:14px;height:14px"></i></button>
@@ -356,6 +388,7 @@ window.renderPOS = function renderPOS() {
                                 <button class="btn btn-primary btn-sm btn-confirm-total" data-index="${index}" style="font-size:10px;padding:1px 6px;height:24px;">OK</button>
                                 <button class="btn btn-secondary btn-sm btn-reset-total" data-index="${index}" style="font-size:10px;padding:1px 6px;height:24px;">X</button>
                             </div>
+                            <small class="text-muted" style="font-size:11px;">Paling rendah ${window.formatCurrency(window.minSellPrice(item) * item.qty)}</small>
                         </div>
                         <button class="btn-remove" data-index="${index}"><i data-lucide="trash"></i></button>
                     </div>
@@ -425,6 +458,7 @@ window.renderPOS = function renderPOS() {
                     window.showToast('Harga harus lebih dari 0', 'warning');
                     return;
                 }
+                if (rejectBelow(input, newPrice, window.minSellPrice(cart[idx]))) return;
                 cart[idx].customPrice = newPrice;
                 window.showToast(`Harga ${cart[idx].name} diubah menjadi ${window.formatCurrency(newPrice)}`, 'success');
                 updateCartUI();
@@ -484,6 +518,7 @@ window.renderPOS = function renderPOS() {
                     window.showToast('Total harus lebih dari 0', 'warning');
                     return;
                 }
+                if (rejectBelow(input, newTotal, window.minSellPrice(cart[idx]) * cart[idx].qty)) return;
                 cart[idx].customTotal = newTotal;
                 cart[idx].customPrice = null; // reset per-unit custom price since total overrides
                 window.showToast(`Total ${cart[idx].name} diubah menjadi ${window.formatCurrency(newTotal)}`, 'success');
@@ -527,11 +562,7 @@ window.renderPOS = function renderPOS() {
     }
 
     function calculateTotal() {
-        const getLineTotal = (item) => {
-            if (item.customTotal !== null) return item.customTotal;
-            const unitPrice = item.customPrice !== null ? item.customPrice : item.price;
-            return unitPrice * item.qty;
-        };
+        limitDiscount();
         const subtotal = cart.reduce((sum, item) => sum + getLineTotal(item), 0);
         const discountAmount = Math.round(subtotal * (discountPercent / 100));
         let currentTotal = subtotal - discountAmount;
