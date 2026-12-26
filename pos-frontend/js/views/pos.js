@@ -147,7 +147,7 @@ window.renderPOS = function renderPOS() {
             <div class="modal" style="display: flex; flex-direction: column; max-height: 100vh;">
                 <div class="modal-header">
                     <h3 class="modal-title">Pembayaran</h3>
-                    <button class="btn-close" id="btn-close-payment"><i data-lucide="x"></i></button>
+                    <button class="btn-close" id="btn-close-payment" aria-label="Tutup"><i data-lucide="x"></i></button>
                 </div>
                 <div class="modal-body" style="overflow-y: auto;">
                     <div class="text-center mb-4">
@@ -205,7 +205,7 @@ window.renderPOS = function renderPOS() {
             <div class="modal">
                 <div class="modal-header">
                     <h3 class="modal-title">Pilih Pelanggan / Member</h3>
-                    <button class="btn-close" id="btn-close-member"><i data-lucide="x"></i></button>
+                    <button class="btn-close" id="btn-close-member" aria-label="Tutup"><i data-lucide="x"></i></button>
                 </div>
                 <div class="modal-body">
                     <div class="input-icon mb-4">
@@ -228,7 +228,7 @@ window.renderPOS = function renderPOS() {
             <div class="modal" style="max-width: 400px;">
                 <div class="modal-header">
                     <h3 class="modal-title">Struk Pembayaran</h3>
-                    <button class="btn-close" id="btn-close-receipt"><i data-lucide="x"></i></button>
+                    <button class="btn-close" id="btn-close-receipt" aria-label="Tutup"><i data-lucide="x"></i></button>
                 </div>
                 <div class="modal-body bg-slate-50">
                     <div id="receipt-content" style="background: white; padding: 16px; border: 1px solid var(--border-color); border-radius: var(--radius-md); font-family: monospace; color: #000;">
@@ -1050,6 +1050,9 @@ window.renderPOS = function renderPOS() {
             document.getElementById('view-container').appendChild(window.renderPOS());
         }
     });
+
+    // Halaman ini juga digambar ulang setelah transaksi, jadi ikonnya (termasuk tombol silang) digambar di sini
+    if (window.lucide) window.lucide.createIcons({ root: container });
 
     return container;
 }
