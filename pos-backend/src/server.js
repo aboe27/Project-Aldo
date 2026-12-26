@@ -747,16 +747,25 @@ app.post('/api/purchases/:id/pay', allow('purchases'), async (req, res) => {
 // -------------------------------------------------------------
 // EMPLOYEES & SALARIES
 // -------------------------------------------------------------
+// Tanggal YYYY-MM-DD yang benar-benar ada di kalender
+function isDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value);
+  return !isNaN(date) && date.toISOString().startsWith(value);
+}
+
 function cleanEmployeeData(body) {
   const text = key => String(body?.[key] ?? '').trim();
   const data = {
     name: text('name'), position: text('position'), phone: text('phone'),
-    joinDate: text('joinDate'), baseSalary: body?.baseSalary, status: text('status') || 'Aktif'
+    joinDate: text('joinDate'), baseSalary: body?.baseSalary, status: text('status') || 'Aktif',
+    salaryType: text('salaryType') || 'BULANAN'
   };
   if (!data.name || !data.position) throw new RequestError('Nama dan jabatan wajib diisi');
-  if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(data.joinDate)) throw new RequestError('Tanggal mulai kerja tidak valid');
+  if (!isDate(data.joinDate)) throw new RequestError('Tanggal mulai kerja tidak valid');
   if (!Number.isInteger(data.baseSalary) || data.baseSalary <= 0) throw new RequestError('Gaji pokok tidak valid');
   if (!['Aktif', 'Nonaktif'].includes(data.status)) throw new RequestError('Status tidak valid');
+  if (!['BULANAN', 'HARIAN'].includes(data.salaryType)) throw new RequestError('Sistem gaji tidak valid');
   return data;
 }
 
@@ -809,25 +818,45 @@ app.get('/api/salaries', allow('employees', 'finance'), async (req, res) => {
   }));
 });
 
+// Periode gaji dan jumlah pengali gaji pokok, sesuai sistem gaji karyawan
+async function salaryPeriod(db, employee, body) {
+  if (employee.salaryType !== 'HARIAN') {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(body.period)) throw new RequestError('Bulan gaji tidak valid');
+    return { period: body.period, times: 1 };
+  }
+
+  const { period, endDate, days } = body; // period = tanggal awal kerja
+  if (!isDate(period) || !isDate(endDate) || endDate < period) throw new RequestError('Tanggal kerja tidak valid');
+  const maxDays = (new Date(endDate) - new Date(period)) / 86400000 + 1;
+  if (!Number.isInteger(days) || days < 1 || days > maxDays) throw new RequestError(`Hari masuk harus 1 sampai ${maxDays}`);
+
+  const overlap = await db.salaryPayment.findFirst({
+    where: { employeeId: employee.id, days: { gt: 0 }, period: { lte: endDate }, endDate: { gte: period } }
+  });
+  if (overlap) throw new RequestError('Sebagian tanggal ini sudah dibayar');
+  return { period, endDate, days, times: days };
+}
+
 app.post('/api/salaries', allow('employees'), async (req, res) => {
   try {
-    const { employeeId, period, bonus = 0, deduction = 0 } = req.body;
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new RequestError('Bulan gaji tidak valid');
+    const { employeeId, bonus = 0, deduction = 0 } = req.body;
     if (![bonus, deduction].every(n => Number.isInteger(n) && n >= 0)) throw new RequestError('Bonus atau potongan tidak valid');
 
     const payment = await prisma.$transaction(async (db) => {
-      const { id, baseSalary } = await findEmployee(db, employeeId);
-      const total = baseSalary + bonus - deduction;
+      const employee = await findEmployee(db, employeeId);
+      const { times, ...period } = await salaryPeriod(db, employee, req.body);
+      const { id, baseSalary } = employee;
+      const total = baseSalary * times + bonus - deduction;
       if (total <= 0) throw new RequestError('Potongan melebihi gaji');
       const saved = await db.salaryPayment.create({
-        data: { employeeId: id, period, baseSalary, bonus, deduction, total, note: String(req.body.note || '').trim() }
+        data: { employeeId: id, ...period, baseSalary, bonus, deduction, total, note: String(req.body.note || '').trim() }
       });
       await addFinance(db, { expense: total });
       return saved;
     });
     res.json(payment);
   } catch (error) {
-    if (error.code === 'P2002') return res.status(400).json({ error: 'Gaji bulan ini sudah dibayar' });
+    if (error.code === 'P2002') return res.status(400).json({ error: 'Gaji periode ini sudah dibayar' });
     sendError(res, 'SALARY', error);
   }
 });

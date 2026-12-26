@@ -146,7 +146,8 @@ model Employee {
   position   String
   phone      String          @default("")
   joinDate   String          // YYYY-MM-DD
-  baseSalary Int
+  salaryType String          @default("BULANAN") // BULANAN, HARIAN
+  baseSalary Int             // Per bulan, atau per hari untuk HARIAN
   status     String          @default("Aktif") // Aktif, Nonaktif
   createdAt  DateTime        @default(now())
   updatedAt  DateTime        @updatedAt
@@ -157,7 +158,9 @@ model SalaryPayment {
   id         String   @id @default(uuid())
   employeeId String
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
-  period     String   // Bulan gaji: YYYY-MM
+  period     String   // Bulan gaji (YYYY-MM), atau tanggal awal kerja (YYYY-MM-DD) untuk HARIAN
+  endDate    String   @default("") // Tanggal akhir kerja, khusus HARIAN
+  days       Int      @default(0)  // Jumlah hari masuk, khusus HARIAN
   baseSalary Int
   bonus      Int      @default(0)
   deduction  Int      @default(0)

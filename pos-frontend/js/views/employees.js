@@ -36,7 +36,7 @@ window.renderEmployees = function renderEmployees() {
                                 <th>Jabatan</th>
                                 <th>No. Telepon</th>
                                 <th>Mulai Kerja</th>
-                                <th>Gaji Pokok</th>
+                                <th>Gaji</th>
                                 <th>Status</th>
                                 <th>Aksi</th>
                             </tr>
@@ -62,7 +62,7 @@ window.renderEmployees = function renderEmployees() {
                         <thead>
                             <tr>
                                 <th>Nama</th>
-                                <th>Gaji Pokok</th>
+                                <th>Gaji</th>
                                 <th>Bonus</th>
                                 <th>Potongan</th>
                                 <th>Total Diterima</th>
@@ -101,7 +101,14 @@ window.renderEmployees = function renderEmployees() {
                         <input type="date" class="form-control" id="employee-join">
                     </div>
                     <div class="form-group">
-                        <label class="form-label" for="employee-salary">Gaji Pokok per Bulan (Rp)</label>
+                        <label class="form-label" for="employee-type">Sistem Gaji</label>
+                        <select class="form-control" id="employee-type">
+                            <option value="BULANAN">Bulanan</option>
+                            <option value="HARIAN">Harian</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="employee-salary" id="employee-salary-label"></label>
                         <input type="text" inputmode="numeric" class="form-control input-rupiah" id="employee-salary" placeholder="0">
                     </div>
                     <div class="form-group">
@@ -126,9 +133,25 @@ window.renderEmployees = function renderEmployees() {
                     <button class="btn-close" id="btn-close-salary"><i data-lucide="x"></i></button>
                 </div>
                 <div class="modal-body">
-                    <p class="text-sm text-muted mb-4">Gaji <strong id="salary-name"></strong> untuk <strong id="salary-month"></strong>.</p>
+                    <p class="text-sm text-muted mb-4">Gaji <strong id="salary-name"></strong><span id="salary-month"></span>.</p>
+                    <div id="salary-daily">
+                        <div class="form-group d-flex gap-3">
+                            <div style="flex: 1;">
+                                <label class="form-label" for="salary-start">Dari Tanggal</label>
+                                <input type="date" class="form-control" id="salary-start">
+                            </div>
+                            <div style="flex: 1;">
+                                <label class="form-label" for="salary-end">Sampai Tanggal</label>
+                                <input type="date" class="form-control" id="salary-end">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="salary-days">Jumlah Hari Masuk</label>
+                            <input type="number" min="1" class="form-control" id="salary-days">
+                        </div>
+                    </div>
                     <div class="form-group">
-                        <label class="form-label">Gaji Pokok</label>
+                        <label class="form-label" id="salary-base-label"></label>
                         <div class="text-semibold" id="salary-base"></div>
                     </div>
                     <div class="form-group">
@@ -162,6 +185,18 @@ window.renderEmployees = function renderEmployees() {
         return new Date(year, month - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
     };
 
+    // Tanggal YYYY-MM-DD ditambah sekian hari
+    const addDays = (date, count) => {
+        const d = new Date(date);
+        d.setUTCDate(d.getUTCDate() + count);
+        return d.toISOString().slice(0, 10);
+    };
+    const showDate = date => date.split('-').reverse().join('/');
+    const today = `${thisMonth}-${String(now.getDate()).padStart(2, '0')}`;
+    const isDaily = employee => employee.salaryType === 'HARIAN';
+    const showRate = (employee, amount = employee.baseSalary) =>
+        `${window.formatCurrency(amount)}<span class="text-xs text-muted">/${isDaily(employee) ? 'hari' : 'bulan'}</span>`;
+
     container.querySelectorAll('.input-rupiah').forEach(input => input.addEventListener('input', () => {
         const value = readRupiah(input);
         input.value = value ? value.toLocaleString('id-ID') : '';
@@ -188,8 +223,8 @@ window.renderEmployees = function renderEmployees() {
                 <td class="text-semibold">${esc(e.name)}</td>
                 <td>${esc(e.position)}</td>
                 <td>${esc(e.phone || '-')}</td>
-                <td>${esc(e.joinDate.split('-').reverse().join('/'))}</td>
-                <td>${window.formatCurrency(e.baseSalary)}</td>
+                <td>${esc(showDate(e.joinDate))}</td>
+                <td>${showRate(e)}</td>
                 <td><span class="status-badge ${e.status === 'Aktif' ? 'success' : 'danger'}">${esc(e.status)}</span></td>
                 <td>
                     <div class="d-flex gap-2">
@@ -213,6 +248,11 @@ window.renderEmployees = function renderEmployees() {
 
     const employeeModal = $('#employee-modal');
     let editingId = null;
+    const typeSelect = $('#employee-type');
+    const showSalaryLabel = () => {
+        $('#employee-salary-label').textContent = typeSelect.value === 'HARIAN' ? 'Upah per Hari (Rp)' : 'Gaji Pokok per Bulan (Rp)';
+    };
+    typeSelect.addEventListener('change', showSalaryLabel);
 
     function openEmployeeModal(employee) {
         editingId = employee ? employee.id : null;
@@ -220,7 +260,9 @@ window.renderEmployees = function renderEmployees() {
         $('#employee-name').value = employee ? employee.name : '';
         $('#employee-position').value = employee ? employee.position : '';
         $('#employee-phone').value = employee ? employee.phone : '';
-        $('#employee-join').value = employee ? employee.joinDate : `${thisMonth}-${String(now.getDate()).padStart(2, '0')}`;
+        $('#employee-join').value = employee ? employee.joinDate : today;
+        typeSelect.value = employee ? employee.salaryType : 'BULANAN';
+        showSalaryLabel();
         $('#employee-salary').value = employee ? employee.baseSalary.toLocaleString('id-ID') : '';
         $('#employee-status').value = employee ? employee.status : 'Aktif';
         employeeModal.classList.add('active');
@@ -234,6 +276,7 @@ window.renderEmployees = function renderEmployees() {
             position: $('#employee-position').value,
             phone: $('#employee-phone').value,
             joinDate: $('#employee-join').value,
+            salaryType: typeSelect.value,
             baseSalary: readRupiah($('#employee-salary')),
             status: $('#employee-status').value
         });
@@ -244,16 +287,22 @@ window.renderEmployees = function renderEmployees() {
     // --- PENGGAJIAN ---
     function renderSalaryRows() {
         const period = $('#salary-period').value;
-        const salaries = store.getSalaries().filter(s => s.period === period);
-        // Karyawan yang sudah digaji bulan itu, ditambah karyawan aktif yang sudah mulai bekerja
-        const rows = store.getEmployees()
-            .map(employee => ({ employee, salary: salaries.find(s => s.employeeId === employee.id) }))
-            .filter(({ employee, salary }) => salary ||
-                (period && employee.status === 'Aktif' && employee.joinDate.slice(0, 7) <= period));
+        // Gaji harian masuk ke bulan dari tanggal awal kerjanya
+        const salaries = period ? store.getSalaries().filter(s => s.period.startsWith(period)) : [];
+        // Satu baris per pembayaran, ditambah baris "Bayar" untuk karyawan aktif yang sudah mulai bekerja.
+        // Karyawan harian selalu punya baris "Bayar" karena bisa dibayar berkali-kali sebulan.
+        const rows = store.getEmployees().flatMap(employee => {
+            const paidRows = salaries.filter(s => s.employeeId === employee.id)
+                .sort((a, b) => a.period.localeCompare(b.period))
+                .map(salary => ({ employee, salary }));
+            const canPay = period && employee.status === 'Aktif' && employee.joinDate.slice(0, 7) <= period
+                && (isDaily(employee) || !paidRows.some(r => !r.salary.days));
+            return canPay ? [...paidRows, { employee }] : paidRows;
+        });
 
         const paid = salaries.reduce((sum, s) => sum + s.total, 0);
-        const unpaid = rows.filter(r => !r.salary).length;
-        $('#salary-summary').textContent = `Sudah dibayar ${window.formatCurrency(paid)}, ${unpaid} karyawan belum digaji.`;
+        const unpaid = rows.filter(r => !r.salary && !isDaily(r.employee)).length;
+        $('#salary-summary').textContent = `Sudah dibayar ${window.formatCurrency(paid)}, ${unpaid} karyawan bulanan belum digaji.`;
 
         const tbody = $('#salary-tbody');
         tbody.innerHTML = rows.map(({ employee, salary }) => `
@@ -262,7 +311,14 @@ window.renderEmployees = function renderEmployees() {
                     <div class="text-semibold">${esc(employee.name)}</div>
                     <div class="text-xs text-muted">${esc(employee.position)}</div>
                 </td>
-                <td>${window.formatCurrency(salary ? salary.baseSalary : employee.baseSalary)}</td>
+                <td>
+                    ${salary
+                        ? salary.days
+                            ? `${window.formatCurrency(salary.baseSalary)} x ${salary.days} hari
+                               <div class="text-xs text-muted">${showDate(salary.period)}${salary.endDate !== salary.period ? ` - ${showDate(salary.endDate)}` : ''}</div>`
+                            : window.formatCurrency(salary.baseSalary)
+                        : showRate(employee)}
+                </td>
                 <td>${salary ? window.formatCurrency(salary.bonus) : '-'}</td>
                 <td>${salary ? window.formatCurrency(salary.deduction) : '-'}</td>
                 <td class="text-semibold">${salary ? window.formatCurrency(salary.total) : '-'}</td>
@@ -270,7 +326,9 @@ window.renderEmployees = function renderEmployees() {
                     ${salary
                         ? `<span class="status-badge success">Dibayar ${new Date(salary.date).toLocaleDateString('id-ID')}</span>
                            ${salary.note ? `<div class="text-xs text-muted">${esc(salary.note)}</div>` : ''}`
-                        : '<span class="status-badge warning">Belum dibayar</span>'}
+                        : isDaily(employee)
+                            ? '<span class="status-badge info">Harian</span>'
+                            : '<span class="status-badge warning">Belum dibayar</span>'}
                 </td>
                 <td>
                     ${salary
@@ -293,27 +351,54 @@ window.renderEmployees = function renderEmployees() {
 
     const salaryModal = $('#salary-modal');
     let payTarget = null; // { employee, period }
-    const salaryTotal = () => payTarget.employee.baseSalary + readRupiah($('#salary-bonus')) - readRupiah($('#salary-deduction'));
+    const readDays = () => parseInt($('#salary-days').value, 10) || 0;
+    const salaryTotal = () => payTarget.employee.baseSalary * (isDaily(payTarget.employee) ? readDays() : 1) + readRupiah($('#salary-bonus')) - readRupiah($('#salary-deduction'));
     const showSalaryTotal = () => { $('#salary-total').textContent = window.formatCurrency(salaryTotal()); };
 
     function openSalaryModal(employee, period) {
         payTarget = { employee, period };
+        const daily = isDaily(employee);
         $('#salary-name').textContent = employee.name;
-        $('#salary-month').textContent = monthName(period);
+        $('#salary-month').textContent = daily ? ' (harian)' : ` untuk ${monthName(period)}`;
+        $('#salary-base-label').textContent = daily ? 'Upah per Hari' : 'Gaji Pokok';
         $('#salary-base').textContent = window.formatCurrency(employee.baseSalary);
+        $('#salary-daily').style.display = daily ? 'block' : 'none';
+        if (daily) {
+            // Lanjutkan dari hari setelah pembayaran terakhir, sampai hari ini
+            const lastPaid = store.getSalaries()
+                .filter(s => s.employeeId === employee.id && s.days)
+                .reduce((last, s) => s.endDate > last ? s.endDate : last, '');
+            $('#salary-start').value = lastPaid && lastPaid < today ? addDays(lastPaid, 1) : today;
+            $('#salary-end').value = today;
+            fillDays();
+        }
         ['#salary-bonus', '#salary-deduction', '#salary-note'].forEach(id => { $(id).value = ''; });
         showSalaryTotal();
         salaryModal.classList.add('active');
     }
 
+    // Isi awal hari masuk = semua hari pada rentang tanggal; bisa dikurangi kalau ada libur
+    function fillDays() {
+        const range = (new Date($('#salary-end').value) - new Date($('#salary-start').value)) / 86400000 + 1;
+        $('#salary-days').value = range > 0 ? range : '';
+        showSalaryTotal();
+    }
+    $('#salary-start').addEventListener('change', fillDays);
+    $('#salary-end').addEventListener('change', fillDays);
+    $('#salary-days').addEventListener('input', showSalaryTotal);
+
     $('#salary-bonus').addEventListener('input', showSalaryTotal);
     $('#salary-deduction').addEventListener('input', showSalaryTotal);
     $('#btn-close-salary').addEventListener('click', () => salaryModal.classList.remove('active'));
     $('#btn-save-salary').addEventListener('click', (e) => window.runOnce(e.currentTarget, async () => {
+        const daily = isDaily(payTarget.employee);
+        if (daily && readDays() < 1) return window.showToast('Periksa tanggal dan jumlah hari masuk!', 'warning');
         if (salaryTotal() <= 0) return window.showToast('Potongan melebihi gaji!', 'warning');
         await store.paySalary({
             employeeId: payTarget.employee.id,
-            period: payTarget.period,
+            ...(daily
+                ? { period: $('#salary-start').value, endDate: $('#salary-end').value, days: readDays() }
+                : { period: payTarget.period }),
             bonus: readRupiah($('#salary-bonus')),
             deduction: readRupiah($('#salary-deduction')),
             note: $('#salary-note').value
