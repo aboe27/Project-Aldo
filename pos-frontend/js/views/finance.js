@@ -151,6 +151,18 @@ window.renderFinance = function renderFinance() {
         <div class="card mb-4">
             <div class="card-header">
                 <div>
+                    <h3 class="card-title">Margin Bersih vs Biaya Operasional</h3>
+                    <div class="text-sm text-muted">6 bulan terakhir, tidak mengikuti periode di atas.</div>
+                </div>
+            </div>
+            <div id="compare-chart">
+                <!-- grafik injected here -->
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header">
+                <div>
                     <h3 class="card-title">Nilai Aset Barang</h3>
                     <div class="text-sm text-muted">Dihitung dari seluruh stok saat ini, tidak mengikuti periode di atas.</div>
                 </div>
@@ -592,9 +604,97 @@ window.renderFinance = function renderFinance() {
             if (!confirm(`Hapus biaya ${costCategories[cost.category]} sebesar ${window.formatCurrency(cost.amount)}?`)) return;
             await store.deleteCost(cost.id);
             renderCosts();
+            renderCompareChart();
             window.showToast('Biaya dihapus!', 'success');
         })));
         if (window.lucide) window.lucide.createIcons({ root: costTbody });
+    }
+
+    // Laba satu transaksi; total sudah dipotong diskon & poin. Kasbon baru dihitung saat dilunasi.
+    function trxMargin(trx) {
+        if (trx.method === 'KASBON') return 0;
+        return trx.total - trx.items.reduce((sum, item) => sum + (item.cost || 0) * item.qty, 0);
+    }
+
+    // Grafik batang margin bersih dan biaya operasional untuk 6 bulan terakhir
+    function renderCompareChart() {
+        const now = new Date();
+        const rows = Array.from({ length: 6 }, (_, i) => {
+            const month = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
+            const inMonth = item => {
+                const date = new Date(item.date);
+                return date.getMonth() === month.getMonth() && date.getFullYear() === month.getFullYear();
+            };
+            const margin = transactions.filter(inMonth).reduce((sum, trx) => sum + trxMargin(trx), 0);
+            const cost = store.getSalaries().filter(inMonth).reduce((sum, s) => sum + s.total, 0)
+                + store.getCosts().filter(inMonth).reduce((sum, c) => sum + c.amount, 0);
+            return { label: `${months[month.getMonth()].slice(0, 3)} ${month.getFullYear()}`, margin, cost, rest: margin - cost };
+        });
+        const total = key => rows.reduce((sum, row) => sum + row[key], 0);
+        const rp = window.formatCurrency;
+        const restColor = value => value < 0 ? 'var(--color-danger)' : 'inherit';
+
+        // Skala bulat (1, 2, atau 5 x 10^n) dengan sekitar 5 garis; margin bisa minus kalau dijual rugi
+        const max = Math.max(...rows.flatMap(r => [r.margin, r.cost]), 0);
+        const min = Math.min(...rows.map(r => r.margin), 0);
+        const rough = Math.max(max - min, 5) / 5;
+        const power = 10 ** Math.floor(Math.log10(rough));
+        const step = [1, 2, 5, 10].find(n => n * power >= rough) * power;
+        const top = Math.max(Math.ceil(max / step), 1) * step;
+        const bottom = Math.floor(min / step) * step;
+        const percent = value => (value - bottom) / (top - bottom) * 100;
+        const ticks = [];
+        for (let value = bottom; value <= top; value += step) ticks.push(value);
+        const shortRp = value => Math.abs(value) >= 1e6 ? `${(value / 1e6).toLocaleString('id-ID')} jt`
+            : Math.abs(value) >= 1e3 ? `${(value / 1e3).toLocaleString('id-ID')} rb` : String(value);
+
+        const bar = (value, color) => value === 0 ? '<div class="compare-slot"></div>' : `
+            <div class="compare-slot"><div class="compare-bar ${color} ${value < 0 ? 'negative' : ''}"
+                style="bottom: ${percent(Math.min(value, 0))}%; height: ${percent(Math.max(value, 0)) - percent(Math.min(value, 0))}%;"></div></div>`;
+
+        container.querySelector('#compare-chart').innerHTML = `
+            <div class="dashboard-grid mt-4">
+                ${costCard('compare-margin', 'Total Margin Bersih', 'pie-chart', 'success')}
+                ${costCard('compare-cost', 'Total Biaya Operasional', 'receipt-text', 'danger')}
+                ${costCard('compare-rest', 'Sisa Setelah Biaya', 'scale', 'primary')}
+            </div>
+            <div class="compare-legend">
+                <span><i class="compare-key margin"></i>Margin bersih (kiri)</span>
+                <span><i class="compare-key cost"></i>Biaya operasional (kanan)</span>
+            </div>
+            <div class="compare-plot">
+                ${ticks.map(value => `
+                    <div class="compare-line ${value === 0 ? 'zero' : ''}" style="bottom: ${percent(value)}%;"><span>${shortRp(value)}</span></div>`).join('')}
+                <div class="compare-months">
+                    ${rows.map(r => `
+                        <div class="compare-month" tabindex="0" aria-label="${r.label}: margin ${rp(r.margin)}, biaya ${rp(r.cost)}, sisa ${rp(r.rest)}">
+                            ${bar(r.margin, 'margin')}${bar(r.cost, 'cost')}
+                            <div class="compare-tip"><strong>${r.label}</strong><br>Margin: ${rp(r.margin)}<br>Biaya: ${rp(r.cost)}<br>Sisa: ${rp(r.rest)}</div>
+                        </div>`).join('')}
+                </div>
+            </div>
+            <div class="compare-labels">${rows.map(r => `<div>${r.label}</div>`).join('')}</div>
+            <div class="table-responsive mt-4">
+                <table class="table">
+                    <thead><tr><th>Bulan</th><th>Margin Bersih</th><th>Biaya Operasional</th><th>Sisa</th></tr></thead>
+                    <tbody>
+                        ${rows.map(r => `
+                            <tr>
+                                <td>${r.label}</td>
+                                <td>${rp(r.margin)}</td>
+                                <td>${rp(r.cost)}</td>
+                                <td class="text-semibold" style="color: ${restColor(r.rest)};">${rp(r.rest)}</td>
+                            </tr>`).join('')}
+                    </tbody>
+                </table>
+            </div>`;
+
+        const show = (id, value) => { container.querySelector('#' + id).textContent = rp(value); };
+        show('compare-margin', total('margin'));
+        show('compare-cost', total('cost'));
+        show('compare-rest', total('rest'));
+        if (total('rest') < 0) container.querySelector('#compare-rest').style.color = 'var(--color-danger)';
+        if (window.lucide) window.lucide.createIcons({ root: container.querySelector('#compare-chart') });
     }
 
     const costModal = container.querySelector('#cost-modal');
@@ -625,6 +725,7 @@ window.renderFinance = function renderFinance() {
         });
         costModal.classList.remove('active');
         renderCosts();
+        renderCompareChart();
         window.showToast('Biaya operasional disimpan!', 'success');
     }));
 
@@ -664,9 +765,7 @@ window.renderFinance = function renderFinance() {
         filtered.forEach(trx => {
             if (trx.method !== 'KASBON') {
                 income += trx.total;
-                // Total sudah dipotong diskon & poin, jadi laba = total - modal
-                const modal = trx.items.reduce((sum, item) => sum + (item.cost || 0) * item.qty, 0);
-                profit += trx.total - modal;
+                profit += trxMargin(trx);
             }
         });
 
@@ -704,6 +803,7 @@ window.renderFinance = function renderFinance() {
 
     // Initial render
     applyFilter();
+    renderCompareChart();
 
     return container;
 }
