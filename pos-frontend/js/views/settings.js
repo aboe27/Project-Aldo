@@ -168,7 +168,7 @@ window.renderSettings = function() {
                     <div class="info-grid">
                         <div class="info-item">
                             <span class="info-label">Nama Aplikasi</span>
-                            <span class="info-value">ALDO PLASTIK - POS & Inventaris</span>
+                            <span class="info-value">${window.STORE_NAME} - POS & Inventaris</span>
                         </div>
                         <div class="info-item">
                             <span class="info-label">Versi</span>

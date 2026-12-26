@@ -1,5 +1,5 @@
 @echo off
-title ALDO PLASTIK - jangan ditutup selama aplikasi dipakai
+title DUNSANAK JAYA - jangan ditutup selama aplikasi dipakai
 cd /d "%~dp0"
 
 where npm >nul 2>nul
@@ -20,7 +20,7 @@ if not errorlevel 1 (
 if not exist "node_modules" call npm install
 if not exist "pos-backend\node_modules" call npm install --prefix pos-backend
 
-echo Menyalakan ALDO PLASTIK, browser akan terbuka otomatis...
+echo Menyalakan DUNSANAK JAYA, browser akan terbuka otomatis...
 echo Untuk mematikan: tekan Ctrl + C, atau tutup jendela ini.
 echo.
 

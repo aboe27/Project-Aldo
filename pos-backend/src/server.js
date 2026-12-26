@@ -1003,7 +1003,7 @@ app.post('/api/settings/test-wa', allow('settings'), async (req, res) => {
   const phone = await getSetting('wa_phone');
   if (!apiKey || !phone) return res.status(400).json({ error: 'Nomor WA atau API Key belum diisi!' });
 
-  const text = `*Tes Notifikasi ALDO PLASTIK*%0APesan ini menunjukkan bahwa koneksi WhatsApp Anda berhasil!`;
+  const text = `*Tes Notifikasi DUNSANAK JAYA*%0APesan ini menunjukkan bahwa koneksi WhatsApp Anda berhasil!`;
   const url = `https://api.callmebot.com/whatsapp.php?phone=${phone}&text=${text}&apikey=${apiKey}`;
   
   try {
@@ -1023,7 +1023,7 @@ app.post('/api/settings/test-tg', allow('settings'), async (req, res) => {
   const chatId = await getSetting('telegram_chat_id');
   if (!token || !chatId) return res.status(400).json({ error: 'Token Bot atau Chat ID belum diisi!' });
 
-  const text = `✅ *Tes Notifikasi ALDO PLASTIK*\n\nPesan ini menunjukkan bahwa koneksi Telegram Anda berhasil!`;
+  const text = `✅ *Tes Notifikasi DUNSANAK JAYA*\n\nPesan ini menunjukkan bahwa koneksi Telegram Anda berhasil!`;
   const url = `https://api.telegram.org/bot${token}/sendMessage`;
   
   try {

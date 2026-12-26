@@ -185,7 +185,7 @@ window.renderPOS = function renderPOS() {
                     <div id="payment-qris-section" class="hidden text-center mb-4">
                         <p class="text-sm text-muted mb-2">Silakan scan kode QRIS di bawah ini:</p>
                         <div style="background: white; padding: 16px; display: inline-block; border-radius: 8px; border: 1px dashed var(--color-primary-300);">
-                            <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=Pembayaran+Dummy+Aldo+POS" alt="QRIS" width="180" height="180">
+                            <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=Pembayaran+Dummy+Dunsanak+Jaya" alt="QRIS" width="180" height="180">
                         </div>
                         <p class="text-xs text-muted mt-2"><i class="lucide-check-circle" style="width:12px;height:12px;display:inline-block;"></i> Menunggu pembayaran otomatis...</p>
                     </div>
@@ -872,15 +872,7 @@ window.renderPOS = function renderPOS() {
         // Generate Receipt HTML
         const date = new Date(savedTx.date).toLocaleString('id-ID');
         let receiptHTML = `
-            <div style="text-align: center; margin-bottom: 16px;">
-                <h3 style="margin:0; font-size: 16px; font-weight: bold;">ALDO PLASTIK</h3>
-                <p style="margin:0; font-size: 12px; color: #666;">Jl. Contoh Alamat No. 123</p>
-                <div style="border-bottom: 1px dashed #ccc; margin: 8px 0;"></div>
-                <p style="margin:0; font-size: 12px; text-align: left;">No. Ref: ${esc(savedTx.reference)}</p>
-                <p style="margin:0; font-size: 12px; text-align: left;">Tgl: ${date}</p>
-                <p style="margin:0; font-size: 12px; text-align: left;">Kasir: Admin Utama</p>
-                <div style="border-bottom: 1px dashed #ccc; margin: 8px 0;"></div>
-            </div>
+            ${window.receiptHeader(savedTx.reference, date)}
             <table style="width: 100%; font-size: 12px; margin-bottom: 16px;">
         `;
         

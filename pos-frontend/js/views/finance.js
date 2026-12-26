@@ -411,15 +411,7 @@ window.renderFinance = function renderFinance() {
     function showReceipt(tx) {
         const date = new Date(tx.date).toLocaleString('id-ID');
         let receiptHTML = `
-            <div style="text-align: center; margin-bottom: 16px;">
-                <h3 style="margin:0; font-size: 16px; font-weight: bold;">ALDO PLASTIK</h3>
-                <p style="margin:0; font-size: 12px; color: #666;">Jl. Contoh Alamat No. 123</p>
-                <div style="border-bottom: 1px dashed #ccc; margin: 8px 0;"></div>
-                <p style="margin:0; font-size: 12px; text-align: left;">No. Ref: ${esc(tx.reference || tx.id)}</p>
-                <p style="margin:0; font-size: 12px; text-align: left;">Tgl: ${date}</p>
-                <p style="margin:0; font-size: 12px; text-align: left;">Kasir: Admin Utama</p>
-                <div style="border-bottom: 1px dashed #ccc; margin: 8px 0;"></div>
-            </div>
+            ${window.receiptHeader(tx.reference || tx.id, date)}
             <table style="width: 100%; font-size: 12px; margin-bottom: 16px;">
         `;
         
