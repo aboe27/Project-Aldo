@@ -745,6 +745,109 @@ app.post('/api/purchases/:id/pay', allow('purchases'), async (req, res) => {
 });
 
 // -------------------------------------------------------------
+// EMPLOYEES & SALARIES
+// -------------------------------------------------------------
+function cleanEmployeeData(body) {
+  const text = key => String(body?.[key] ?? '').trim();
+  const data = {
+    name: text('name'), position: text('position'), phone: text('phone'),
+    joinDate: text('joinDate'), baseSalary: body?.baseSalary, status: text('status') || 'Aktif'
+  };
+  if (!data.name || !data.position) throw new RequestError('Nama dan jabatan wajib diisi');
+  if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(data.joinDate)) throw new RequestError('Tanggal mulai kerja tidak valid');
+  if (!Number.isInteger(data.baseSalary) || data.baseSalary <= 0) throw new RequestError('Gaji pokok tidak valid');
+  if (!['Aktif', 'Nonaktif'].includes(data.status)) throw new RequestError('Status tidak valid');
+  return data;
+}
+
+async function findEmployee(db, id) {
+  const employee = await db.employee.findUnique({ where: { id: String(id) } });
+  if (!employee) throw new RequestError('Karyawan tidak ditemukan');
+  return employee;
+}
+
+app.get('/api/employees', allow('employees'), async (req, res) => {
+  res.json(await prisma.employee.findMany({ orderBy: { name: 'asc' } }));
+});
+
+app.post('/api/employees', allow('employees'), async (req, res) => {
+  try {
+    res.json(await prisma.employee.create({ data: cleanEmployeeData(req.body) }));
+  } catch (error) {
+    sendError(res, 'EMPLOYEE', error);
+  }
+});
+
+app.put('/api/employees/:id', allow('employees'), async (req, res) => {
+  try {
+    const { id } = await findEmployee(prisma, req.params.id);
+    res.json(await prisma.employee.update({ where: { id }, data: cleanEmployeeData(req.body) }));
+  } catch (error) {
+    sendError(res, 'EMPLOYEE', error);
+  }
+});
+
+app.delete('/api/employees/:id', allow('employees'), async (req, res) => {
+  try {
+    const { id } = await findEmployee(prisma, req.params.id);
+    if (await prisma.salaryPayment.count({ where: { employeeId: id } })) {
+      throw new RequestError('Karyawan ini punya riwayat gaji. Ubah statusnya menjadi Nonaktif.');
+    }
+    await prisma.employee.delete({ where: { id } });
+    res.json({ success: true });
+  } catch (error) {
+    sendError(res, 'EMPLOYEE', error);
+  }
+});
+
+app.get('/api/salaries', allow('employees', 'finance'), async (req, res) => {
+  // Tanpa akses menu Karyawan hanya nominalnya yang terlihat, bukan gaji siapa
+  const seeAll = req.isSuperadmin || req.permissions.includes('employees');
+  res.json(await prisma.salaryPayment.findMany({
+    orderBy: { date: 'desc' },
+    ...(seeAll ? {} : { select: { date: true, total: true } })
+  }));
+});
+
+app.post('/api/salaries', allow('employees'), async (req, res) => {
+  try {
+    const { employeeId, period, bonus = 0, deduction = 0 } = req.body;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new RequestError('Bulan gaji tidak valid');
+    if (![bonus, deduction].every(n => Number.isInteger(n) && n >= 0)) throw new RequestError('Bonus atau potongan tidak valid');
+
+    const payment = await prisma.$transaction(async (db) => {
+      const { id, baseSalary } = await findEmployee(db, employeeId);
+      const total = baseSalary + bonus - deduction;
+      if (total <= 0) throw new RequestError('Potongan melebihi gaji');
+      const saved = await db.salaryPayment.create({
+        data: { employeeId: id, period, baseSalary, bonus, deduction, total, note: String(req.body.note || '').trim() }
+      });
+      await addFinance(db, { expense: total });
+      return saved;
+    });
+    res.json(payment);
+  } catch (error) {
+    if (error.code === 'P2002') return res.status(400).json({ error: 'Gaji bulan ini sudah dibayar' });
+    sendError(res, 'SALARY', error);
+  }
+});
+
+// Batalkan pembayaran gaji yang salah input
+app.delete('/api/salaries/:id', allow('employees'), async (req, res) => {
+  try {
+    await prisma.$transaction(async (db) => {
+      const payment = await db.salaryPayment.findUnique({ where: { id: req.params.id } });
+      if (!payment) throw new RequestError('Pembayaran gaji tidak ditemukan');
+      await db.salaryPayment.delete({ where: { id: payment.id } });
+      await addFinance(db, { expense: -payment.total });
+    });
+    res.json({ success: true });
+  } catch (error) {
+    sendError(res, 'SALARY', error);
+  }
+});
+
+// -------------------------------------------------------------
 // FINANCE
 // -------------------------------------------------------------
 app.get('/api/finance', async (req, res) => {

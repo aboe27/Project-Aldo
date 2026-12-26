@@ -160,6 +160,9 @@ window.renderUsers = function renderUsers() {
                                 <input type="checkbox" value="finance" class="perm-checkbox"> Keuangan & Laporan
                             </label>
                             <label class="d-flex align-items-center gap-2">
+                                <input type="checkbox" value="employees" class="perm-checkbox"> Karyawan & Penggajian
+                            </label>
+                            <label class="d-flex align-items-center gap-2">
                                 <input type="checkbox" value="users" class="perm-checkbox"> Administrasi User & Role
                             </label>
                             <label class="d-flex align-items-center gap-2">

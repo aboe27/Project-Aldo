@@ -6,6 +6,7 @@ const routes = {
     '/members': { title: 'Member & Loyalitas', render: () => window.renderMembers() },
     '/top': { title: 'Pelanggan TOP', render: () => window.renderTOP() },
     '/purchases': { title: 'Pembelian Supplier', render: () => window.renderPurchases() },
+    '/employees': { title: 'Karyawan & Penggajian', render: () => window.renderEmployees() },
     '/finance': { title: 'Keuangan & Laporan', render: () => window.renderFinance() },
     '/users': { title: 'Administrasi User', render: () => window.renderUsers() },
     '/settings': { title: 'System Setting', render: () => window.renderSettings() },

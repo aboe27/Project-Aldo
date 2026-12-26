@@ -140,6 +140,34 @@ model SupplierPurchaseItem {
   cost               Int
 }
 
+model Employee {
+  id         String          @id @default(uuid())
+  name       String
+  position   String
+  phone      String          @default("")
+  joinDate   String          // YYYY-MM-DD
+  baseSalary Int
+  status     String          @default("Aktif") // Aktif, Nonaktif
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  salaries   SalaryPayment[]
+}
+
+model SalaryPayment {
+  id         String   @id @default(uuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  period     String   // Bulan gaji: YYYY-MM
+  baseSalary Int
+  bonus      Int      @default(0)
+  deduction  Int      @default(0)
+  total      Int
+  note       String   @default("")
+  date       DateTime @default(now()) // Tanggal dibayar
+
+  @@unique([employeeId, period])
+}
+
 model SystemSetting {
   id    String @id @default("main")
   key   String @unique

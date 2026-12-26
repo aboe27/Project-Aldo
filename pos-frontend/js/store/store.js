@@ -46,6 +46,8 @@ class Store {
             roles: [],
             suppliers: [],
             purchases: [],
+            employees: [],
+            salaries: [],
             finance: { income: 0, expense: 0, todayIncome: 0, todayProfit: 0 }
         };
     }
@@ -61,7 +63,7 @@ class Store {
 
     async fetchAll() {
         try {
-            const [inv, mem, top, trx, users, roles, fin, purchases, suppliers] = await Promise.all([
+            const [inv, mem, top, trx, users, roles, fin, purchases, suppliers, employees, salaries] = await Promise.all([
                 loadData('/inventory', []),
                 loadData('/members', []),
                 loadData('/top', []),
@@ -70,7 +72,9 @@ class Store {
                 loadData('/roles', []),
                 loadData('/finance', this.data.finance),
                 loadData('/purchases', []),
-                loadData('/suppliers', [])
+                loadData('/suppliers', []),
+                loadData('/employees', []),
+                loadData('/salaries', [])
             ]);
             
             this.data.inventory = inv;
@@ -82,6 +86,8 @@ class Store {
             this.data.finance = fin;
             this.data.purchases = purchases;
             this.data.suppliers = suppliers;
+            this.data.employees = employees;
+            this.data.salaries = salaries;
 
             this.emitChange();
         } catch (error) {
@@ -286,6 +292,30 @@ class Store {
         await this.fetchAll();
         return saved;
     }
+
+    // -------------------------------------
+    // EMPLOYEES & SALARIES
+    // -------------------------------------
+    getEmployees() { return this.data.employees; }
+    getSalaries() { return this.data.salaries; }
+
+    // Kirim perubahan lalu muat ulang data; melempar error jika ditolak server
+    async sendAndRefresh(method, path, body) {
+        const res = await apiFetch(`${API_URL}${path}`, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: body && JSON.stringify(body)
+        });
+        if (!res.ok) throw new Error((await res.json()).error || 'Gagal menyimpan data.');
+        await this.fetchAll();
+    }
+
+    saveEmployee(id, data) {
+        return id ? this.sendAndRefresh('PUT', `/employees/${id}`, data) : this.sendAndRefresh('POST', '/employees', data);
+    }
+    deleteEmployee(id) { return this.sendAndRefresh('DELETE', `/employees/${id}`); }
+    paySalary(data) { return this.sendAndRefresh('POST', '/salaries', data); }
+    cancelSalary(id) { return this.sendAndRefresh('DELETE', `/salaries/${id}`); }
 
     // -------------------------------------
     // FINANCE

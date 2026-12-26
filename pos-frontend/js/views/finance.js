@@ -97,6 +97,16 @@ window.renderFinance = function renderFinance() {
                         <div class="value text-danger" id="stat-supplier-debt">${window.formatCurrency(supplierDebt)}</div>
                     </div>
                 </div>
+
+                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                    <div class="stat-icon danger">
+                        <i data-lucide="wallet"></i>
+                    </div>
+                    <div class="stat-details">
+                        <h3>Gaji Karyawan Dibayar</h3>
+                        <div class="value" id="stat-salary">Rp 0</div>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -527,11 +537,13 @@ window.renderFinance = function renderFinance() {
 
         // Uang keluar = pembelian cash + pembayaran hutang (hutang yang belum dibayar tidak dihitung)
         const expense = renderSupplierReport();
+        const salary = store.getSalaries().filter(s => inPeriod(s.date)).reduce((sum, s) => sum + s.total, 0);
 
         // Update UI stats
         container.querySelector('#stat-income').textContent = window.formatCurrency(income);
         container.querySelector('#stat-profit').textContent = window.formatCurrency(profit);
         container.querySelector('#stat-expense').textContent = window.formatCurrency(expense);
+        container.querySelector('#stat-salary').textContent = window.formatCurrency(salary);
 
         filteredTransactions = filtered;
         currentPage = 1;
