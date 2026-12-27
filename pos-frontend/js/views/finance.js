@@ -20,7 +20,13 @@ window.renderFinance = function renderFinance() {
     let filteredTransactions = [];
 
     const costCategories = { LISTRIK: 'Listrik', AIR: 'Air', WIFI: 'WiFi', BARANG: 'Barang Dipakai Sendiri', REJECT: 'Barang Reject', EXPIRED: 'Barang Expired', LAINNYA: 'Lainnya' };
-    const ownGoodsRemark = 'Dipakai untuk operational';
+    // Keterangan di bawah metode, untuk transaksi yang bukan penjualan biasa
+    const trxRemark = trx => {
+        if (trx.method === 'OPERASIONAL') return 'Dipakai untuk operational';
+        if (trx.method !== 'RETUR') return '';
+        const sale = transactions.find(t => t.id === trx.returnOfId);
+        return ['Retur dari ' + (sale ? sale.reference : '-'), trx.debtCut ? `potong kasbon ${window.formatCurrency(trx.debtCut)}` : '', trx.note].filter(Boolean).join(', ');
+    };
     // Biaya yang mengambil barang dari stok: dipakai sendiri memakai harga jual, reject dan expired memakai modal
     const goodsPrice = {
         BARANG: { key: 'price', label: 'Harga jual', date: 'Tanggal Dipakai', example: 'Contoh: Untuk bungkus pesanan' },
@@ -226,6 +232,7 @@ window.renderFinance = function renderFinance() {
                             <th>Beli Cash</th>
                             <th>Beli Hutang</th>
                             <th>Bayar Hutang</th>
+                            <th>Uang Kembali (Retur)</th>
                             <th>Uang Keluar</th>
                             <th>Sisa Hutang</th>
                         </tr>
@@ -355,7 +362,7 @@ window.renderFinance = function renderFinance() {
             <tr>
                 <td class="text-muted">${new Date(item.date).toLocaleString('id-ID')}</td>
                 <td class="text-semibold text-sm">${esc(item.reference || item.id)}</td>
-                <td><span class="status-badge ${item.method === 'CASH' ? 'success' : 'info'}">${esc(item.method)}</span>${item.method === 'OPERASIONAL' ? `<div class="text-sm text-muted">${ownGoodsRemark}</div>` : ''}</td>
+                <td><span class="status-badge ${item.method === 'CASH' ? 'success' : item.method === 'RETUR' ? 'danger' : 'info'}">${esc(item.method)}</span>${trxRemark(item) ? `<div class="text-sm text-muted">${esc(trxRemark(item))}</div>` : ''}</td>
                 <td class="text-danger">-${window.formatCurrency(item.discount || 0)}</td>
                 <td class="currency-text text-semibold">${window.formatCurrency(item.total)}</td>
                 <td>
@@ -484,7 +491,7 @@ window.renderFinance = function renderFinance() {
                     <td style="font-weight: bold; font-size: 14px; text-align: right; padding-top: 8px;">${window.formatCurrency(tx.total)}</td>
                 </tr>
                 <tr><td style="padding-top: 8px;">Metode: ${esc(tx.method)}</td><td></td></tr>
-                ${tx.method === 'OPERASIONAL' ? `<tr><td colspan="2">Remark: ${ownGoodsRemark}</td></tr>` : ''}
+                ${trxRemark(tx) ? `<tr><td colspan="2">Remark: ${esc(trxRemark(tx))}</td></tr>` : ''}
             </table>
             <div style="border-top: 1px dashed #ccc; margin: 8px 0; padding-top: 8px; text-align: center; font-size: 12px;">
                 <p style="margin:0;">Terima Kasih</p>
@@ -556,12 +563,12 @@ window.renderFinance = function renderFinance() {
     // Tampilkan laporan per supplier, kembalikan total uang yang keluar pada periode ini
     function renderSupplierReport() {
         const rows = new Map();
-        const total = { name: 'Total', cash: 0, credit: 0, paid: 0, debt: 0 };
+        const total = { name: 'Total', cash: 0, credit: 0, paid: 0, refund: 0, debt: 0 };
 
         purchases.forEach(pur => {
             const name = (pur.supplierName || '-').trim();
             const key = name.toLowerCase();
-            if (!rows.has(key)) rows.set(key, { name, cash: 0, credit: 0, paid: 0, debt: 0 });
+            if (!rows.has(key)) rows.set(key, { name, cash: 0, credit: 0, paid: 0, refund: 0, debt: 0 });
             const add = (column, amount) => {
                 rows.get(key)[column] += amount;
                 total[column] += amount;
@@ -569,11 +576,12 @@ window.renderFinance = function renderFinance() {
 
             if (inPeriod(pur.date)) add(pur.method === 'HUTANG' ? 'credit' : 'cash', pur.totalAmount);
             pur.payments.filter(p => inPeriod(p.date)).forEach(p => add('paid', p.amount));
+            pur.returns.filter(r => inPeriod(r.date)).forEach(r => add('refund', r.refund));
             add('debt', store.getPurchaseDebt(pur));
         });
 
         const visible = [...rows.values()]
-            .filter(r => r.cash || r.credit || r.paid || r.debt)
+            .filter(r => r.cash || r.credit || r.paid || r.refund || r.debt)
             .sort((a, b) => b.debt - a.debt || a.name.localeCompare(b.name));
 
         const row = (r, bold) => `
@@ -582,15 +590,16 @@ window.renderFinance = function renderFinance() {
                 <td>${window.formatCurrency(r.cash)}</td>
                 <td>${window.formatCurrency(r.credit)}</td>
                 <td>${window.formatCurrency(r.paid)}</td>
-                <td>${window.formatCurrency(r.cash + r.paid)}</td>
+                <td>${window.formatCurrency(r.refund)}</td>
+                <td>${window.formatCurrency(r.cash + r.paid - r.refund)}</td>
                 <td class="${r.debt > 0 ? 'text-danger font-bold' : ''}">${window.formatCurrency(r.debt)}</td>
             </tr>`;
 
         container.querySelector('#supplier-tbody').innerHTML = visible.length
             ? visible.map(r => row(r)).join('') + row(total, true)
-            : '<tr><td colspan="6" class="text-center text-muted p-4">Belum ada pembelian pada periode ini.</td></tr>';
+            : '<tr><td colspan="7" class="text-center text-muted p-4">Belum ada pembelian pada periode ini.</td></tr>';
 
-        return total.cash + total.paid;
+        return total.cash + total.paid - total.refund;
     }
 
     // Biaya operasional pada periode ini: gaji karyawan + listrik, air, WiFi, dan lainnya
@@ -629,8 +638,8 @@ window.renderFinance = function renderFinance() {
 
     // Laba satu transaksi; total sudah dipotong diskon & poin. Kasbon baru dihitung saat dilunasi.
     function trxMargin(trx) {
-        if (trx.method === 'KASBON') return 0;
-        return trx.total - trx.items.reduce((sum, item) => sum + (item.cost || 0) * item.qty, 0);
+        const margin = trx.total - trx.items.reduce((sum, item) => sum + (item.cost || 0) * item.qty, 0);
+        return Math.round(margin * window.cashShare(trx));
     }
 
     // Pilihan bulan grafik: 6 bulan terakhir, bulan ini, dan setiap bulan yang ada datanya
@@ -878,13 +887,11 @@ window.renderFinance = function renderFinance() {
         let profit = 0;
 
         filtered.forEach(trx => {
-            if (trx.method !== 'KASBON') {
-                income += trx.total;
-                profit += trxMargin(trx);
-            }
+            income += Math.round(trx.total * window.cashShare(trx));
+            profit += trxMargin(trx);
         });
 
-        // Uang keluar = pembelian cash + pembayaran hutang (hutang yang belum dibayar tidak dihitung)
+        // Uang keluar = pembelian cash + pembayaran hutang - uang kembali dari retur (hutang yang belum dibayar tidak dihitung)
         const expense = renderSupplierReport();
 
         // Update UI stats

@@ -5,7 +5,7 @@ window.renderSalesReport = function renderSalesReport() {
     const num = (value, digits = 0) => value.toLocaleString('id-ID', { maximumFractionDigits: digits });
     const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
     const weekdays = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-    const methods = { CASH: 'Tunai', QRIS: 'QRIS', KASBON: 'Kasbon', OPERASIONAL: 'Dipakai sendiri' };
+    const methods = { CASH: 'Tunai', QRIS: 'QRIS', KASBON: 'Kasbon', OPERASIONAL: 'Dipakai sendiri', RETUR: 'Retur' };
     const DAY = 24 * 60 * 60 * 1000;
     const RECENT_DAYS = 30; // Rentang untuk memperkirakan stok habis dan barang kurang laku
 
@@ -14,6 +14,9 @@ window.renderSalesReport = function renderSalesReport() {
     const sales = store.getTransactions()
         .filter(trx => trx.method !== 'PELUNASAN')
         .map(trx => ({ ...trx, date: new Date(trx.date) }));
+    // Retur tersimpan sebagai transaksi minus: mengurangi omzet dan jumlah barang, tetapi bukan kunjungan pembeli
+    const isSale = trx => trx.method !== 'RETUR';
+    const methodById = new Map(sales.map(trx => [trx.id, trx.method]));
 
     const now = new Date();
     const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -43,11 +46,12 @@ window.renderSalesReport = function renderSalesReport() {
 
     function summarize(list) {
         const revenue = sum(list, trx => trx.total);
+        const count = list.filter(isSale).length;
         return {
-            count: list.length,
+            count,
             revenue,
             profit: revenue - sum(list, trx => sum(trx.items, i => (i.cost || 0) * i.qty)),
-            average: list.length ? revenue / list.length : 0
+            average: count ? revenue / count : 0
         };
     }
 
@@ -131,7 +135,7 @@ window.renderSalesReport = function renderSalesReport() {
     let previous = new Map();
 
     function renderTop() {
-        const rows = [...current].sort((a, b) => b[1][sortKey] - a[1][sortKey]).slice(0, 10);
+        const rows = [...current].filter(([, row]) => row[sortKey] > 0).sort((a, b) => b[1][sortKey] - a[1][sortKey]).slice(0, 10);
         const max = rows.length ? rows[0][1][sortKey] : 0;
         $('#sales-top').innerHTML = rows.map(([key, row], index) => {
             const before = previous.has(key) ? previous.get(key).qty : 0;
@@ -150,7 +154,7 @@ window.renderSalesReport = function renderSalesReport() {
         const isFuture = day => new Date(year, month, day) >= end;
         $('#sales-days').innerHTML = totals.map((value, i) => isFuture(i + 1) ? '<span></span>' : `
             <button data-day="${i}" aria-pressed="false" aria-label="${i + 1} ${months[month]}: ${rp(value)}">
-                <i style="height: ${max ? value / max * 100 : 0}%;"></i>
+                <i style="height: ${max > 0 ? Math.max(value, 0) / max * 100 : 0}%;"></i>
             </button>`).join('');
         $('#sales-day-labels').innerHTML = totals.map((_, i) => `<span>${i === 0 || (i + 1) % 5 === 0 ? i + 1 : ''}</span>`).join('');
 
@@ -171,7 +175,7 @@ window.renderSalesReport = function renderSalesReport() {
         const from = start > firstSale ? start : startOfDay(firstSale);
         for (let day = new Date(from); day < end; day.setDate(day.getDate() + 1)) days[day.getDay()]++;
         const counts = Array(7).fill(0);
-        list.forEach(trx => { counts[trx.date.getDay()]++; });
+        list.filter(isSale).forEach(trx => { counts[trx.date.getDay()]++; });
         const averages = counts.map((count, i) => days[i] ? count / days[i] : 0);
         const max = Math.max(...averages);
         $('#sales-weekdays').innerHTML = !list.length ? emptyText('Belum ada penjualan di bulan ini.')
@@ -181,7 +185,10 @@ window.renderSalesReport = function renderSalesReport() {
     function renderMethods(list) {
         const total = sum(list, trx => trx.total);
         const groups = new Map();
-        list.forEach(trx => groups.set(trx.method, (groups.get(trx.method) || 0) + trx.total));
+        list.forEach(trx => {
+            const method = isSale(trx) ? trx.method : methodById.get(trx.returnOfId) || 'RETUR';
+            groups.set(method, (groups.get(method) || 0) + trx.total);
+        });
         $('#sales-methods').innerHTML = [...groups].sort((a, b) => b[1] - a[1]).map(([method, value]) => {
             const percent = total ? value / total * 100 : 0;
             return barRow(`${esc(methods[method] || method)} (${num(percent, 1)}%)`, rp(value), percent);
@@ -226,7 +233,7 @@ window.renderSalesReport = function renderSalesReport() {
                 <div class="text-sm">${change(key)}</div>
             </div>`).join('');
         $('#sales-compare-info').textContent = `Dibandingkan ${isCurrent ? `${prevDays > 1 ? `1-${prevDays}` : 1} ` : ''}${months[prevStart.getMonth()]} ${prevStart.getFullYear()}. `
-            + 'Kasbon dihitung saat barang terjual, jadi angkanya berbeda dengan Pemasukan di Keuangan. Laba kotor belum dikurangi gaji dan biaya operasional.';
+            + 'Omzet dan laba sudah dikurangi retur. Kasbon dihitung saat barang terjual, jadi angkanya berbeda dengan Pemasukan di Keuangan. Laba kotor belum dikurangi gaji dan biaya operasional.';
 
         renderTop();
         renderDays(year, month, list, end);
@@ -240,7 +247,7 @@ window.renderSalesReport = function renderSalesReport() {
         const recent = groupByProduct(between(recentStart, tomorrow));
         const days = Math.min(RECENT_DAYS, Math.round((tomorrow - startOfDay(firstSale)) / DAY));
         const rows = inventory.map(p => {
-            const sold = recent.has(p.id) ? recent.get(p.id).qty : 0;
+            const sold = recent.has(p.id) ? Math.max(recent.get(p.id).qty, 0) : 0;
             const stock = Math.max(p.stock, 0);
             return { name: p.name, unit: esc(p.unit || ''), stock, sold, value: stock * p.cost, left: sold ? stock / (sold / days) : Infinity };
         });

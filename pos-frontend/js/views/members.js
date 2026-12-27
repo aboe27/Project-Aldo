@@ -283,19 +283,20 @@ window.renderMembers = function renderMembers() {
         // Build history rows based on points used and points earned
         let historyEntries = [];
         transactions.forEach(trx => {
-            if (trx.pointsUsed && trx.pointsUsed > 0) {
+            const isReturn = trx.method === 'RETUR'; // poin retur tersimpan minus
+            if (trx.pointsUsed) {
                 historyEntries.push({
                     date: trx.date,
                     id: trx.reference,
-                    desc: 'Tukar Poin / Pembayaran',
+                    desc: isReturn ? 'Retur: Poin Dikembalikan' : 'Tukar Poin / Pembayaran',
                     points: -trx.pointsUsed
                 });
             }
-            if (trx.pointsEarned && trx.pointsEarned > 0) {
+            if (trx.pointsEarned) {
                 historyEntries.push({
                     date: trx.date,
                     id: trx.reference,
-                    desc: 'Reward Belanja',
+                    desc: isReturn ? 'Retur: Reward Dibatalkan' : 'Reward Belanja',
                     points: trx.pointsEarned
                 });
             }

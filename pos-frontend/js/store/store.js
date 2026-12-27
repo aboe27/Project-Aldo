@@ -256,7 +256,8 @@ class Store {
     // Sisa hutang ke supplier untuk satu pembelian
     getPurchaseDebt(purchase) {
         if (purchase.method !== 'HUTANG') return 0;
-        return purchase.totalAmount - purchase.payments.reduce((sum, p) => sum + p.amount, 0);
+        return purchase.totalAmount - purchase.payments.reduce((sum, p) => sum + p.amount, 0)
+            - purchase.returns.reduce((sum, r) => sum + r.debtCut, 0);
     }
 
     async payPurchase(id, amount) {
@@ -321,6 +322,9 @@ class Store {
     getCosts() { return this.data.costs; }
     addCost(data) { return this.sendAndRefresh('POST', '/costs', data); }
     deleteCost(id) { return this.sendAndRefresh('DELETE', `/costs/${id}`); }
+    // kind: 'sales' (dari pelanggan) atau 'suppliers' (ke supplier)
+    addReturn(kind, data) { return this.sendAndRefresh('POST', `/returns/${kind}`, data); }
+    cancelReturn(kind, id) { return this.sendAndRefresh('DELETE', `/returns/${kind}/${id}`); }
     cancelSalary(id) { return this.sendAndRefresh('DELETE', `/salaries/${id}`); }
 
     // -------------------------------------
@@ -436,5 +440,12 @@ class Store {
 // Harga terendah yang boleh dipakai kasir. Belum diisi = harga modal.
 // Harga jual normal selalu boleh, walau di bawah modal. Sama dengan minSellPrice di server.js
 window.minSellPrice = item => Math.min(item.price, item.minPrice || item.cost);
+
+// Bagian transaksi yang benar-benar uang masuk (atau keluar, untuk retur). Kasbon dihitung saat dilunasi,
+// dan retur kasbon hanya dihitung sebesar uang yang dikembalikan. Sama dengan cashShare di server.js
+window.cashShare = trx => {
+    if (trx.method === 'KASBON') return 0;
+    return trx.debtCut ? 1 + trx.debtCut / trx.total : 1;
+};
 
 window.store = new Store();

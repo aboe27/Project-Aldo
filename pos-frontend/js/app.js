@@ -4,6 +4,7 @@ const routes = {
     '/pos': { title: 'Kasir (POS)', render: () => window.renderPOS() },
     '/inventory': { title: 'Manajemen Inventaris', render: () => window.renderInventory() },
     '/members': { title: 'Member & Loyalitas', render: () => window.renderMembers() },
+    '/returns': { title: 'Retur Barang', render: () => window.renderReturns() },
     '/top': { title: 'Pelanggan TOP', render: () => window.renderTOP() },
     '/purchases': { title: 'Pembelian Supplier', render: () => window.renderPurchases() },
     '/employees': { title: 'Karyawan & Penggajian', render: () => window.renderEmployees() },

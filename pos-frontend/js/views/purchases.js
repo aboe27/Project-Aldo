@@ -630,7 +630,7 @@ window.renderPurchases = function renderPurchases() {
                 <td class="text-muted text-sm">${new Date(purchase.date).toLocaleString('id-ID')}</td>
                 <td class="font-medium">${esc(purchase.supplierName)}</td>
                 <td>${window.formatCurrency(purchase.totalAmount)}</td>
-                <td>${window.formatCurrency(purchase.totalAmount - remaining)}</td>
+                <td>${window.formatCurrency(purchase.payments.reduce((sum, p) => sum + p.amount, 0))}${purchase.returns.map(returnLine).join('')}</td>
                 <td class="text-danger font-bold">${window.formatCurrency(remaining)}</td>
                 <td><button class="btn btn-primary btn-sm btn-pay-debt" data-id="${purchase.id}">Bayar</button></td>
             </tr>
@@ -674,16 +674,21 @@ window.renderPurchases = function renderPurchases() {
         window.showToast('Pembayaran hutang berhasil disimpan!', 'success');
     }));
 
+    // Keterangan retur di bawah pembayaran
+    const returnLine = r =>
+        `<div class="text-xs text-muted">${new Date(r.date).toLocaleDateString('id-ID')}: retur ${window.formatCurrency(r.total)}</div>`;
+
     // Status pembayaran + riwayat cicilan untuk tabel riwayat
     function paymentStatus(purchase) {
-        if (purchase.method !== 'HUTANG') return '<span class="status-badge success">Cash</span>';
+        const returnLines = purchase.returns.map(returnLine).join('');
+        if (purchase.method !== 'HUTANG') return '<span class="status-badge success">Cash</span>' + returnLines;
         const remaining = store.getPurchaseDebt(purchase);
         const badge = remaining > 0
             ? `<span class="status-badge warning">Hutang, sisa ${window.formatCurrency(remaining)}</span>`
             : '<span class="status-badge success">Hutang, lunas</span>';
         return badge + purchase.payments.map(p =>
             `<div class="text-xs text-muted">${new Date(p.date).toLocaleDateString('id-ID')}: ${window.formatCurrency(p.amount)}</div>`
-        ).join('');
+        ).join('') + returnLines;
     }
 
     // HISTORY LOGIC

@@ -84,6 +84,9 @@ model Transaction {
   isTop        Boolean            @default(false)
   cashier      String             @default("") // Nama akun yang mencatat; kosong untuk transaksi lama
   date         DateTime           @default(now())
+  returnOfId   String?            // Khusus RETUR: id penjualan yang diretur (total dan qty-nya minus)
+  debtCut      Int                @default(0) // Khusus RETUR kasbon: bagian yang memotong utang, bukan uang kembali
+  note         String             @default("")
   items        TransactionItem[]
 }
 
@@ -96,6 +99,8 @@ model TransactionItem {
   qty           Int
   price         Int
   cost          Int         @default(0)
+  returnedQty   Int         @default(0) // Jumlah yang sudah diretur pelanggan
+  returnOfItemId String?    // Khusus RETUR: id barang di penjualan asalnya
 }
 
 model Finance {
@@ -121,6 +126,31 @@ model SupplierPurchase {
   method       String                 @default("CASH") // CASH, HUTANG
   items        SupplierPurchaseItem[]
   payments     SupplierPayment[]
+  returns      SupplierReturn[]
+}
+
+// Barang yang dikembalikan ke supplier: total = debtCut (potong hutang) + refund (uang kembali)
+model SupplierReturn {
+  id                 String               @id @default(uuid())
+  supplierPurchaseId String
+  supplierPurchase   SupplierPurchase     @relation(fields: [supplierPurchaseId], references: [id], onDelete: Cascade)
+  total              Int
+  debtCut            Int                  @default(0)
+  refund             Int                  @default(0)
+  note               String               @default("")
+  date               DateTime             @default(now())
+  items              SupplierReturnItem[]
+}
+
+model SupplierReturnItem {
+  id               String         @id @default(uuid())
+  supplierReturnId String
+  supplierReturn   SupplierReturn @relation(fields: [supplierReturnId], references: [id], onDelete: Cascade)
+  purchaseItemId   String         // Barang di pembelian asalnya
+  productId        String
+  name             String
+  qty              Int
+  cost             Int
 }
 
 // Pembayaran hutang ke supplier (hanya untuk pembelian HUTANG)
@@ -140,6 +170,7 @@ model SupplierPurchaseItem {
   name               String
   qty                Int
   cost               Int
+  returnedQty        Int              @default(0) // Jumlah yang sudah diretur ke supplier
 }
 
 model Employee {

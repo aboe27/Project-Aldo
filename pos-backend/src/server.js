@@ -5,6 +5,8 @@ const prisma = new PrismaClient();
 require('dotenv').config();
 const crypto = require('crypto');
 const auth = require('./auth');
+const { RequestError, addFinance, takeStock, generateNextTransactionRef, purchaseDebt } = require('./helpers');
+const returns = require('./returns');
 
 const app = express();
 app.use(cors());
@@ -62,23 +64,10 @@ async function setSetting(key, value) {
 // -------------------------------------------------------------
 // FINANCE HELPERS
 // -------------------------------------------------------------
-// Kesalahan input (bukan kerusakan server): dibalas dengan status 400
-class RequestError extends Error {}
-
 function sendError(res, label, error) {
   if (error instanceof RequestError) return res.status(400).json({ error: error.message });
   console.error(`${label} ERROR:`, error);
   res.status(500).json({ error: 'Terjadi kesalahan di server' });
-}
-
-// db = client transaksi, supaya ikut dibatalkan jika langkah lain gagal
-async function addFinance(db, { income = 0, expense = 0 }) {
-  const finance = await db.finance.findFirst();
-  if (!finance) return db.finance.create({ data: { income, expense } });
-  return db.finance.update({
-    where: { id: finance.id },
-    data: { income: { increment: income }, expense: { increment: expense } }
-  });
 }
 
 // Catat stok masuk dari menu Inventaris agar muncul sebagai pengeluaran di laporan
@@ -102,6 +91,13 @@ function calcProfit(trx) {
 // -------------------------------------------------------------
 // WHATSAPP NOTIFICATION
 // -------------------------------------------------------------
+// Bagian transaksi yang benar-benar uang masuk (atau keluar, untuk retur). Kasbon dihitung saat dilunasi,
+// dan retur kasbon hanya dihitung sebesar uang yang dikembalikan. Sama dengan cashShare di store.js
+function cashShare(trx) {
+  if (trx.method === 'KASBON') return 0;
+  return trx.debtCut ? 1 + trx.debtCut / trx.total : 1;
+}
+
 async function sendWhatsAppNotification(productName, remainingStock) {
   const enabled = await getSetting('wa_enabled', 'false');
   if (enabled !== 'true') return;
@@ -550,16 +546,7 @@ app.post('/api/top/:id/settle', allow('top'), async (req, res) => {
 // -------------------------------------------------------------
 // TRANSACTIONS
 // -------------------------------------------------------------
-async function generateNextTransactionRef(date = new Date()) {
-  const yyyymmdd = date.getFullYear().toString() + 
-                   (date.getMonth() + 1).toString().padStart(2, '0') + 
-                   date.getDate().toString().padStart(2, '0');
-  // Generate 4 random uppercase alphanumeric characters
-  const randomStr = Math.random().toString(36).substring(2, 6).toUpperCase();
-  return `INV-${yyyymmdd}-${randomStr}`;
-}
-
-app.get('/api/transactions', allow('finance', 'members'), async (req, res) => {
+app.get('/api/transactions', allow('finance', 'members', 'returns'), async (req, res) => {
   const trx = await prisma.transaction.findMany({
     include: { items: true },
     orderBy: { date: 'desc' }
@@ -690,9 +677,9 @@ app.post('/api/suppliers', allow('purchases'), async (req, res) => {
   }
 });
 
-app.get('/api/purchases', allow('purchases', 'finance'), async (req, res) => {
+app.get('/api/purchases', allow('purchases', 'finance', 'returns'), async (req, res) => {
   const purchases = await prisma.supplierPurchase.findMany({
-    include: { items: true, payments: { orderBy: { date: 'asc' } } },
+    include: { items: true, payments: { orderBy: { date: 'asc' } }, returns: { include: { items: true }, orderBy: { date: 'asc' } } },
     orderBy: { date: 'desc' }
   });
   res.json(purchases);
@@ -753,11 +740,11 @@ app.post('/api/purchases/:id/pay', allow('purchases'), async (req, res) => {
     const payment = await prisma.$transaction(async (db) => {
       const purchase = await db.supplierPurchase.findUnique({
         where: { id: req.params.id },
-        include: { payments: true }
+        include: { payments: true, returns: true }
       });
       if (!purchase) throw new RequestError('Pembelian tidak ditemukan');
       if (purchase.method !== 'HUTANG') throw new RequestError('Pembelian ini sudah dibayar cash');
-      const remaining = purchase.totalAmount - purchase.payments.reduce((sum, p) => sum + p.amount, 0);
+      const remaining = purchaseDebt(purchase);
       if (amount > remaining) throw new RequestError('Nominal pembayaran melebihi sisa hutang');
 
       const saved = await db.supplierPayment.create({ data: { supplierPurchaseId: purchase.id, amount } });
@@ -768,6 +755,51 @@ app.post('/api/purchases/:id/pay', allow('purchases'), async (req, res) => {
     res.json(payment);
   } catch (error) {
     sendError(res, 'PURCHASE PAY', error);
+  }
+});
+
+// -------------------------------------------------------------
+// RETURNS
+// -------------------------------------------------------------
+const returnNote = body => String(body.note || '').trim().slice(0, 200);
+
+app.post('/api/returns/sales', allow('returns'), async (req, res) => {
+  try {
+    const { transactionId, items } = req.body;
+    res.json(await prisma.$transaction(db =>
+      returns.createSalesReturn(db, { transactionId, items, note: returnNote(req.body), cashier: req.user.name })));
+  } catch (error) {
+    sendError(res, 'SALES RETURN', error);
+  }
+});
+
+app.delete('/api/returns/sales/:id', allow('returns'), async (req, res) => {
+  try {
+    await prisma.$transaction(db => returns.cancelSalesReturn(db, req.params.id));
+    res.json({ success: true });
+  } catch (error) {
+    sendError(res, 'SALES RETURN', error);
+  }
+});
+
+app.post('/api/returns/suppliers', allow('returns'), async (req, res) => {
+  try {
+    const { purchaseId, items } = req.body;
+    const { saved, products } = await prisma.$transaction(db =>
+      returns.createSupplierReturn(db, { purchaseId, items, note: returnNote(req.body) }));
+    res.json(saved);
+    notifyLowStock(products).catch(e => console.error('Gagal memproses notifikasi stok:', e.message));
+  } catch (error) {
+    sendError(res, 'SUPPLIER RETURN', error);
+  }
+});
+
+app.delete('/api/returns/suppliers/:id', allow('returns'), async (req, res) => {
+  try {
+    await prisma.$transaction(db => returns.cancelSupplierReturn(db, req.params.id));
+    res.json({ success: true });
+  } catch (error) {
+    sendError(res, 'SUPPLIER RETURN', error);
   }
 });
 
@@ -906,18 +938,6 @@ app.delete('/api/salaries/:id', allow('employees'), async (req, res) => {
 // -------------------------------------------------------------
 // OPERATIONAL COSTS
 // -------------------------------------------------------------
-// Kurangi stok lalu kembalikan data barang terbaru; ditolak kalau stoknya tidak cukup
-async function takeStock(db, productId, qty) {
-  const { count } = await db.product.updateMany({
-    where: { id: productId, stock: { gte: qty } },
-    data: { stock: { decrement: qty } }
-  });
-  const product = await db.product.findUnique({ where: { id: productId } });
-  if (!product) throw new RequestError('Barang tidak ditemukan');
-  if (count === 0) throw new RequestError(`Stok ${product.name} tidak cukup, tersisa ${product.stock} ${product.unit}`);
-  return product;
-}
-
 const goodsNote = (product, qty, note) => `${product.name} (${qty} ${product.unit})${note ? ` - ${note}` : ''}`;
 
 // Barang reject atau expired: stok berkurang dan modalnya menjadi biaya, tanpa penjualan.
@@ -1037,10 +1057,8 @@ app.get('/api/finance', async (req, res) => {
   let todayProfit = 0;
 
   for (let trx of trxToday) {
-    // Kasbon baru dihitung saat dilunasi, sama seperti halaman Keuangan
-    if (trx.method === 'KASBON') continue;
-    todayIncome += trx.total;
-    todayProfit += calcProfit(trx);
+    todayIncome += Math.round(trx.total * cashShare(trx));
+    todayProfit += Math.round(calcProfit(trx) * cashShare(trx));
   }
 
   // Dashboard Executive Alerts
