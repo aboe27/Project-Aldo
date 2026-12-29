@@ -238,14 +238,25 @@ class App {
         if (!badge || !count || !list) return;
 
         // Update counts
-        const num = lowStockItems.length;
+        const backupWarning = window.store.data.backupWarning;
+        const num = lowStockItems.length + (backupWarning ? 1 : 0);
         if (num > 0) {
             badge.style.display = 'flex';
             badge.textContent = num;
             count.textContent = `${num} Baru`;
             
             // Generate list
-            list.innerHTML = lowStockItems.map(item => `
+            list.innerHTML = (backupWarning ? `
+                <div class="notification-item">
+                    <div class="icon-wrapper">
+                        <i data-lucide="database-backup"></i>
+                    </div>
+                    <div class="content">
+                        <p><strong>Backup data:</strong> ${esc(backupWarning)}</p>
+                        <div class="time">Periksa di System Setting</div>
+                    </div>
+                </div>
+            ` : '') + lowStockItems.map(item => `
                 <div class="notification-item">
                     <div class="icon-wrapper">
                         <i data-lucide="alert-triangle"></i>

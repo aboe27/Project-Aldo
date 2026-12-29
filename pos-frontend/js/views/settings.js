@@ -151,6 +151,34 @@ window.renderSettings = function() {
                 </div>
             </div>
 
+            <!-- Backup Section -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="icon-wrapper icon-wrapper-success">
+                            <i data-lucide="database-backup"></i>
+                        </div>
+                        <div>
+                            <h3 class="card-title mb-0">Backup Data</h3>
+                            <p class="text-muted text-sm mb-0">Dibuat otomatis tiap 3 jam selama aplikasi menyala, disimpan 30 hari</p>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary" id="btn-backup-now"><i data-lucide="save"></i> Backup Sekarang</button>
+                </div>
+                <div class="card-body">
+                    <div class="info-grid mb-4" id="backup-info"></div>
+                    <div class="form-group">
+                        <label class="form-label" for="backup-folder">Folder Kedua</label>
+                        <input type="text" class="form-control" id="backup-folder" placeholder="Contoh: E:\\Backup Toko">
+                        <small class="text-muted">Salinan tambahan di OneDrive atau flashdisk, untuk berjaga-jaga kalau laptopnya rusak.</small>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-secondary" id="btn-save-backup-folder">Simpan Folder</button>
+                        <button class="btn btn-secondary" id="btn-off-backup-folder">Matikan Folder Kedua</button>
+                    </div>
+                </div>
+            </div>
+
             <!-- App Info Section -->
             <div class="card">
                 <div class="card-header">
@@ -235,6 +263,49 @@ window.renderSettings = function() {
     }
 
     loadSettings();
+
+    // Backup data
+    const backupTime = date => date ? new Date(date).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' }) : 'Belum ada';
+
+    function showBackup(b) {
+        const row = (label, value, bad) => `
+            <div class="info-item">
+                <span class="info-label">${label}</span>
+                <span class="info-value ${bad ? 'text-danger' : ''}" style="overflow-wrap: anywhere;">${esc(value)}</span>
+            </div>`;
+        container.querySelector('#backup-info').innerHTML =
+            row('Backup terakhir', b.error || backupTime(b.lastAt), b.error) +
+            row('Disimpan di', `${b.folder} (${b.count} file)`) +
+            row('Folder kedua', b.secondError || (b.second ? `Terakhir ${backupTime(b.secondLastAt)}` : 'Tidak dipakai'), b.secondError);
+        container.querySelector('#backup-folder').value = b.second;
+        container.querySelector('#btn-off-backup-folder').disabled = !b.second;
+    }
+
+    async function callBackup(method, body) {
+        try {
+            const res = await apiFetch(`${API_URL}/backup`, {
+                method,
+                headers: { 'Content-Type': 'application/json' },
+                body: body && JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (!res.ok) return window.showToast(data.error || 'Gagal memproses backup.', 'error');
+            showBackup(data);
+            if (method === 'GET') return;
+            window.store.data.backupWarning = data.error || data.secondError;
+            window.app?.updateNotifications();
+            if (data.error || data.secondError) window.showToast(data.error || data.secondError, 'error');
+            else window.showToast('Backup berhasil dibuat.', 'success');
+        } catch (e) {
+            window.showToast('Gagal menghubungi server.', 'error');
+        }
+    }
+
+    callBackup('GET');
+    const onBackupClick = (id, action) => container.querySelector(id).addEventListener('click', e => window.runOnce(e.currentTarget, action));
+    onBackupClick('#btn-backup-now', () => callBackup('POST'));
+    onBackupClick('#btn-save-backup-folder', () => callBackup('PUT', { folder: container.querySelector('#backup-folder').value }));
+    onBackupClick('#btn-off-backup-folder', () => callBackup('PUT', { folder: 'off' }));
 
     // Form (dan tombol Simpan) tersembunyi saat sakelar mati, jadi langsung simpan di sini
     async function turnOff(toggle, form, key, name) {

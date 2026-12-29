@@ -7,6 +7,8 @@ const crypto = require('crypto');
 const auth = require('./auth');
 const { RequestError, addFinance, takeStock, generateNextTransactionRef, purchaseDebt } = require('./helpers');
 const returns = require('./returns');
+const path = require('path');
+const { createBackup } = require('./backup');
 
 const app = express();
 app.use(cors());
@@ -1181,6 +1183,35 @@ app.post('/api/settings/test-tg', allow('settings'), async (req, res) => {
   }
 });
 
+// -------------------------------------------------------------
+// BACKUP
+// -------------------------------------------------------------
+const backup = createBackup({ prisma, getSetting, setSetting });
+
+app.get('/api/backup/warning', async (req, res) => {
+  res.json({ warning: await backup.warning(req.isSuperadmin || req.permissions.includes('settings')) });
+});
+
+app.get('/api/backup', allow('settings'), async (req, res) => {
+  res.json(await backup.status());
+});
+
+app.post('/api/backup', allow('settings'), async (req, res) => {
+  await backup.run();
+  res.json(await backup.status());
+});
+
+// Folder kedua diganti lalu langsung dicoba, supaya salah alamat ketahuan saat itu juga
+app.put('/api/backup', allow('settings'), async (req, res) => {
+  try {
+    await backup.setSecondFolder(req.body?.folder);
+    await backup.run();
+    res.json(await backup.status());
+  } catch (error) {
+    sendError(res, 'BACKUP', error);
+  }
+});
+
 // Kesalahan tak terduga: catat di server, jangan kirim detailnya ke browser
 app.use((error, req, res, next) => {
   if (error.status >= 400 && error.status < 500) return res.status(error.status).json({ error: 'Permintaan tidak valid' });
@@ -1189,11 +1220,21 @@ app.use((error, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
+const listen = (server, port) => new Promise((resolve, reject) => {
+  server.listen(port, error => error ? reject(error) : resolve());
+});
+
 initDb()
-  .then(() => app.listen(PORT, () => {
+  .then(async () => {
+    await listen(app, PORT);
+    // Laptop toko: tampilannya dilayani dari sini juga, jadi cukup satu program yang berjalan
+    if (process.env.WEB_PORT) {
+      await listen(express().use(express.static(path.join(__dirname, '../../pos-frontend'))), process.env.WEB_PORT);
+    }
     console.log('Backend server running on http://localhost:' + PORT);
-  }))
+    backup.start();
+  })
   .catch(error => {
-    console.error('Gagal menyiapkan database:', error);
+    console.error('Aplikasi gagal dinyalakan:', error);
     process.exit(1);
   });

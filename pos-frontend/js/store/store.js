@@ -49,6 +49,7 @@ class Store {
             employees: [],
             salaries: [],
             costs: [],
+            backupWarning: '',
             finance: { income: 0, expense: 0, todayIncome: 0, todayProfit: 0 }
         };
     }
@@ -91,6 +92,7 @@ class Store {
             this.data.employees = employees;
             this.data.salaries = salaries;
             this.data.costs = costs;
+            this.data.backupWarning = await loadData('/backup/warning', {}).then(r => r.warning || '', () => '');
 
             this.emitChange();
         } catch (error) {

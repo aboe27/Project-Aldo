@@ -7,3 +7,6 @@ node_modules/
 *.db-journal
 *.db-wal
 *.db-shm
+
+# Backup otomatis
+Backup/

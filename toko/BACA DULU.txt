@@ -1,0 +1,19 @@
+DUNSANAK JAYA - LAPTOP TOKO
+
+MEMASANG
+1. Salin seluruh folder ini ke laptop toko, misalnya C:\Dunsanak Jaya.
+   Jangan dijalankan langsung dari flashdisk atau dari dalam OneDrive.
+2. Klik dua kali "Jalankan Dunsanak Jaya". Browser terbuka sendiri.
+3. Kalau Windows bertanya soal jaringan, pilih Izinkan untuk jaringan pribadi.
+
+TOMBOL
+- Jalankan Dunsanak Jaya : menyalakan aplikasi. Jendelanya jangan ditutup, cukup dikecilkan.
+- Update Dunsanak Jaya   : mengambil versi baru. Pakai saat toko sepi, butuh internet.
+- Pulihkan Data          : mengembalikan data ke salah satu backup.
+- Nyala Otomatis         : aplikasi menyala sendiri saat laptop dihidupkan. Klik lagi untuk mematikan.
+
+BACKUP
+- Dibuat otomatis di folder "Backup", dan disalin ke OneDrive kalau OneDrive sudah login.
+- Boleh disalin sendiri ke flashdisk: ambil file yang tanggalnya paling baru.
+- Untuk memakai backup dari tempat lain, taruh filenya di folder "Backup" lalu klik "Pulihkan Data".
+- Isinya data toko dan akun, jangan dibagikan.
