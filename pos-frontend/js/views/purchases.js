@@ -7,76 +7,66 @@ window.renderPurchases = function renderPurchases() {
     const container = document.createElement('div');
     
     container.innerHTML = `
-        <div class="card mb-4 p-2">
-            <div class="segment-control" style="max-width: 600px; margin: 0 auto;">
+        <div class="segment-control page-tabs">
                 <button class="segment-btn active" data-target="tab-purchase">Transaksi Pembelian</button>
                 <button class="segment-btn" data-target="tab-history">Riwayat Pembelian</button>
                 <button class="segment-btn" data-target="tab-debt">Hutang Supplier</button>
-            </div>
         </div>
 
         <!-- TAB TRANSAKSI PEMBELIAN -->
         <div id="tab-purchase" class="tab-pane active">
-            <div style="display: flex; height: calc(100vh - 180px); gap: 20px;">
-                <!-- Left Side: Product Selection -->
-                <div style="flex: 2; display: flex; flex-direction: column; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-lg); overflow: hidden;">
-                    <div class="p-4 border-bottom">
-                        <h3 class="mb-3" style="font-size: 1.1rem; font-weight: 600;">Pilih Barang dari Inventaris</h3>
-                        <div class="input-icon">
-                            <i data-lucide="search"></i>
-                            <input type="text" class="form-control" id="search-product" placeholder="Cari nama barang atau kode...">
-                        </div>
+            <div class="pos-layout has-tabs">
+                <div class="pos-catalog">
+                    <div class="input-icon">
+                        <i data-lucide="search"></i>
+                        <input type="text" class="form-control" id="search-product" placeholder="Cari nama barang atau kode..." aria-label="Cari barang" autocomplete="off">
                     </div>
-                    <div class="p-4" style="flex: 1; overflow-y: auto;">
-                        <div class="product-grid" id="product-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px;">
-                            <!-- Products injected here -->
-                        </div>
+                    <div class="catalog-grid" id="product-grid">
+                        <!-- Products injected here -->
                     </div>
+                    <button type="button" class="cart-bar" id="btn-open-cart">
+                <span><i data-lucide="shopping-cart"></i> <span id="cart-bar-count">Keranjang kosong</span></span>
+                <span id="cart-bar-total">Rp 0</span>
+            </button>
                 </div>
 
-                <!-- Right Side: Purchase Cart -->
-                <div style="flex: 1.2; display: flex; flex-direction: column; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-lg); overflow: hidden;">
-                    <div class="p-4 border-bottom bg-slate-50">
-                        <h3 style="font-size: 1.1rem; font-weight: 600; margin: 0;">Keranjang Pembelian Supplier</h3>
-                    </div>
-                    
-                    <div style="flex: 1; overflow-y: auto; padding: 16px; background-color: var(--color-slate-50);" id="cart-items-container">
-                        <div class="text-center text-muted p-4 mt-4">Belum ada barang yang dipilih.</div>
+
+                <div class="pos-cart">
+                    <div class="cart-header">
+                        <button type="button" class="btn-cart-back" id="btn-close-cart" aria-label="Kembali ke daftar barang"><i data-lucide="arrow-left"></i></button>
+                <h3 class="card-title">Keranjang Pembelian</h3>
+                        <button class="btn btn-secondary btn-sm" id="btn-clear-cart"><i data-lucide="trash-2"></i> Kosongkan</button>
                     </div>
 
-                    <div class="p-4 border-top" style="background: white;">
-                        <div class="form-group mb-3">
-                            <label class="form-label font-medium">Nama / Pilih Supplier</label>
+                    <div class="cart-items" id="cart-items-container"></div>
+
+                    <div class="cart-summary">
+                        <div class="form-group">
+                            <label class="form-label" for="input-supplier-name">Supplier</label>
                             <div class="d-flex gap-2">
-                                <div style="flex: 1; position: relative;">
-                                    <input type="text" class="form-control" id="input-supplier-name" list="supplier-options" autocomplete="off" placeholder="Ketik atau pilih supplier...">
-                                    <datalist id="supplier-options">
-                                        <!-- Options injected here -->
-                                    </datalist>
-                                </div>
+                                <input type="text" class="form-control" id="input-supplier-name" list="supplier-options" autocomplete="off" placeholder="Ketik atau pilih supplier...">
+                                <datalist id="supplier-options">
+                                    <!-- Options injected here -->
+                                </datalist>
                                 <button class="btn btn-secondary" id="btn-add-supplier" title="Tambah Profil Supplier Lengkap">
                                     <i data-lucide="plus"></i>
                                 </button>
                             </div>
                         </div>
-                        
-                        <div class="form-group mb-3">
-                            <label class="form-label font-medium">Pembayaran</label>
-                            <div class="segment-control" id="payment-method">
+
+                        <div class="form-group">
+                            <div class="form-label">Pembayaran</div>
+                            <div class="segment-control w-100" id="payment-method">
                                 <button type="button" class="segment-btn active" data-method="CASH">Cash</button>
                                 <button type="button" class="segment-btn" data-method="HUTANG">Hutang</button>
                             </div>
                         </div>
 
-                        <div class="d-flex justify-content-between align-items-center mb-4">
-                            <div class="text-muted">Total Pembelian</div>
-                            <div class="text-xl font-bold text-primary-600" id="cart-total">Rp 0</div>
+                        <div class="summary-total">
+                            <span>Total Pembelian</span>
+                            <span class="amount" id="cart-total">Rp 0</span>
                         </div>
-
-                        <div class="d-flex gap-2">
-                            <button class="btn btn-secondary flex-1" id="btn-clear-cart">Reset</button>
-                            <button class="btn btn-primary flex-2" id="btn-confirm-purchase" disabled>Proses Pembelian</button>
-                        </div>
+                        <button class="btn btn-primary btn-pay" id="btn-confirm-purchase" disabled>Proses Pembelian</button>
                     </div>
                 </div>
             </div>
@@ -85,14 +75,14 @@ window.renderPurchases = function renderPurchases() {
         <!-- TAB RIWAYAT PEMBELIAN -->
         <div id="tab-history" class="tab-pane" style="display: none;">
             <div class="card">
-                <div class="card-header border-bottom pb-4 d-flex justify-content-between align-items-center">
+                <div class="card-header">
                     <h3 class="card-title m-0">Riwayat Pembelian Supplier</h3>
-                    <div class="input-icon" style="width: 250px;">
+                    <div class="input-icon" style="flex: 1 1 240px; max-width: 420px;">
                         <i data-lucide="search"></i>
                         <input type="text" class="form-control" id="search-history" placeholder="Cari nama supplier...">
                     </div>
                 </div>
-                <div class="table-responsive mt-3">
+                <div class="table-responsive">
                     <table class="table">
                         <thead>
                             <tr>
@@ -114,11 +104,11 @@ window.renderPurchases = function renderPurchases() {
         <!-- TAB HUTANG SUPPLIER -->
         <div id="tab-debt" class="tab-pane" style="display: none;">
             <div class="card">
-                <div class="card-header border-bottom pb-4 d-flex justify-content-between align-items-center">
+                <div class="card-header">
                     <h3 class="card-title m-0">Hutang Belum Lunas</h3>
                     <div>Total: <strong class="text-danger" id="debt-total">Rp 0</strong></div>
                 </div>
-                <div class="table-responsive mt-3">
+                <div class="table-responsive">
                     <table class="table">
                         <thead>
                             <tr>
@@ -174,9 +164,9 @@ window.renderPurchases = function renderPurchases() {
                 </div>
                 <div class="modal-body">
                     <p class="mb-3">Silakan periksa kembali detail barang yang akan dibeli dari <strong><span id="confirm-supplier-name"></span></strong>:</p>
-                    <div style="max-height: 250px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md);" class="mb-3">
-                        <table class="table" style="margin: 0;">
-                            <thead style="position: sticky; top: 0; background: white; z-index: 1;">
+                    <div style="max-height: 250px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 0 12px;" class="table-responsive mb-3">
+                        <table class="table">
+                            <thead>
                                 <tr>
                                     <th>Nama Barang</th>
                                     <th class="text-right">Qty</th>
@@ -301,18 +291,23 @@ window.renderPurchases = function renderPurchases() {
         }
     });
 
+    const purchaseLayout = container.querySelector('.pos-layout');
+    // HP: keranjang dibuka sebagai layar sendiri
+    container.querySelector('#btn-open-cart').addEventListener('click', () => purchaseLayout.classList.add('cart-open'));
+    container.querySelector('#btn-close-cart').addEventListener('click', () => purchaseLayout.classList.remove('cart-open'));
+
     // Render Products
     const grid = container.querySelector('#product-grid');
     function renderProducts(items) {
         grid.innerHTML = items.map(item => `
-            <div class="product-card" data-id="${item.id}" style="cursor:pointer; background:white; padding:12px; border:1px solid #e2e8f0; border-radius:8px; display:flex; flex-direction:column; align-items:center; text-align:center; transition:all 0.2s;">
-                <div class="d-flex justify-content-between w-100 mb-2">
-                    <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-1" style="font-size: 0.65rem;">${esc(item.unit || '-')}</span>
-                    <div class="stock" style="font-size:0.75rem; color:#64748b;">Stok: ${item.stock}</div>
-                </div>
-                <div class="name" title="${esc(item.name)}" style="font-weight:600; font-size:0.9rem; margin-bottom:8px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${esc(item.name)}</div>
-                <div class="price" style="color:var(--color-primary-600); font-weight:700;">HPP: ${window.formatCurrency(item.cost)}</div>
-            </div>
+            <button type="button" class="product-card" data-id="${item.id}">
+                <span class="product-top">
+                    <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'}">${esc(item.unit || '-')}</span>
+                    <span class="stock">Stok: ${item.stock}</span>
+                </span>
+                <span class="name" title="${esc(item.name)}">${esc(item.name)}</span>
+                <span class="price">${window.formatCurrency(item.cost)}</span>
+            </button>
         `).join('');
 
         grid.querySelectorAll('.product-card').forEach(card => {
@@ -350,7 +345,8 @@ window.renderPurchases = function renderPurchases() {
                 currentStock: product.stock,
                 unit: product.unit,
                 cost: product.cost,
-                qty: 1
+                qty: 1,
+                expiryDate: ''
             });
         }
         updateCartUI();
@@ -359,6 +355,9 @@ window.renderPurchases = function renderPurchases() {
     function calculateTotal() {
         const total = cart.reduce((sum, item) => sum + (item.cost * item.qty), 0);
         container.querySelector('#cart-total').textContent = window.formatCurrency(total);
+        container.querySelector('#cart-bar-total').textContent = window.formatCurrency(total);
+        const count = cart.reduce((sum, item) => sum + item.qty, 0);
+        container.querySelector('#cart-bar-count').textContent = count ? `${count} barang, lihat keranjang` : 'Keranjang kosong';
         return total;
     }
 
@@ -367,41 +366,41 @@ window.renderPurchases = function renderPurchases() {
         const btnConfirm = container.querySelector('#btn-confirm-purchase');
         
         if (cart.length === 0) {
-            cartContainer.innerHTML = '<div class="text-center text-muted p-4 mt-4">Belum ada barang yang dipilih.</div>';
+            cartContainer.innerHTML = `<div class="cart-empty"><i data-lucide="shopping-cart"></i>Belum ada barang yang dipilih.<br>Pilih barang dari daftar.</div>`;
             btnConfirm.disabled = true;
+            purchaseLayout.classList.remove('cart-open');
         } else {
             cartContainer.innerHTML = cart.map((item, index) => `
-                <div class="purchase-item" style="display: block; padding: 16px; margin-bottom: 12px; background: white; border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
-                    <div class="d-flex justify-content-between align-items-start mb-3" style="display: flex; justify-content: space-between;">
+                <div class="purchase-item">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                         <div>
-                            <div class="font-medium text-slate-800" style="font-size: 0.95rem; margin-bottom: 4px;">${esc(item.name)}</div>
-                            <div class="d-flex align-items-center gap-2 text-xs text-muted">
-                                <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-0" style="font-size: 0.65rem;">${esc(item.unit || '-')}</span>
-                                <span>•</span>
-                                <span>Stok: ${item.currentStock}</span>
+                            <div class="cart-item-name">${esc(item.name)}</div>
+                            <div class="d-flex align-items-center gap-2 text-xs text-muted mt-1">
+                                <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'}">${esc(item.unit || '-')}</span>
+                                Stok: ${item.currentStock}
                             </div>
                         </div>
-                        <button class="btn-remove hover:bg-danger-100" data-index="${index}" style="background: #fee2e2; border: none; color: var(--color-danger); cursor: pointer; padding: 6px; border-radius: 6px; transition: all 0.2s;" title="Hapus"><i data-lucide="trash" style="width: 14px; height: 14px;"></i></button>
+                        <button class="btn-remove" data-index="${index}" title="Hapus"><i data-lucide="trash"></i></button>
                     </div>
-                    
-                    <div class="d-flex gap-3 align-items-center mb-3" style="display: flex; gap: 12px; align-items: center;">
-                        <div style="flex: 1;">
-                            <label class="text-xs text-slate-500 mb-1 d-block font-medium">Harga Modal (Rp)</label>
-                            <input type="text" class="form-control form-control-sm input-cost" data-index="${index}" value="${item.cost.toLocaleString('id-ID')}" style="font-weight: 500; font-size: 0.9rem;">
-                        </div>
-                        <div style="width: 110px;">
-                            <label class="text-xs text-slate-500 mb-1 d-block font-medium text-center">Qty</label>
-                            <div class="d-flex align-items-center justify-content-between" style="border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; background: white;">
-                                <button class="qty-btn btn-minus hover:bg-slate-200" data-index="${index}" style="border: none; background: #f1f5f9; padding: 6px 10px; cursor: pointer; transition: background 0.2s;"><i data-lucide="minus" style="width: 12px; height: 12px;"></i></button>
-                                <input type="text" class="qty-input" value="${item.qty}" style="width: 100%; border: none; text-align: center; padding: 4px 0; font-size: 13px; font-weight: 600;" readonly>
-                                <button class="qty-btn btn-plus hover:bg-slate-200" data-index="${index}" style="border: none; background: #f1f5f9; padding: 6px 10px; cursor: pointer; transition: background 0.2s;"><i data-lucide="plus" style="width: 12px; height: 12px;"></i></button>
+                    <div class="d-flex gap-3 align-items-center">
+                        <label class="flex-1 text-xs text-muted">Harga Modal (Rp)
+                            <input type="text" inputmode="numeric" class="form-control input-cost" data-index="${index}" value="${item.cost.toLocaleString('id-ID')}">
+                        </label>
+                        <div>
+                            <div class="text-xs text-muted text-center">Jumlah</div>
+                            <div class="d-flex align-items-center gap-1">
+                                <button class="qty-btn btn-minus" data-index="${index}" aria-label="Kurangi"><i data-lucide="minus" style="width: 16px; height: 16px;"></i></button>
+                                <input type="text" class="qty-input" value="${item.qty}" aria-label="Jumlah" readonly>
+                                <button class="qty-btn btn-plus" data-index="${index}" aria-label="Tambah"><i data-lucide="plus" style="width: 16px; height: 16px;"></i></button>
                             </div>
                         </div>
                     </div>
-                    
-                    <div class="d-flex justify-content-between align-items-center pt-2" style="display: flex; justify-content: space-between; border-top: 1px dashed #cbd5e1;">
-                        <span class="text-xs text-slate-500 font-medium">Subtotal</span>
-                        <span class="text-sm font-bold text-primary-600 subtotal-text">${window.formatCurrency(item.cost * item.qty)}</span>
+                    <label class="d-block text-xs text-muted mt-2">Tanggal Expired (boleh kosong)
+                        <input type="date" class="form-control input-expiry" data-index="${index}" value="${item.expiryDate}">
+                    </label>
+                    <div class="summary-row mt-2">
+                        <span>Subtotal</span>
+                        <span class="text-semibold text-main currency-text subtotal-text">${window.formatCurrency(item.cost * item.qty)}</span>
                     </div>
                 </div>
             `).join('');
@@ -452,9 +451,10 @@ window.renderPurchases = function renderPurchases() {
                 const parent = input.closest('.purchase-item');
                 parent.querySelector('.subtotal-text').textContent = window.formatCurrency(cart[idx].cost * cart[idx].qty);
             });
-            input.addEventListener('blur', () => {
-                updateCartUI(); // Full re-render on blur to ensure consistency
-            });
+        });
+
+        cartContainer.querySelectorAll('.input-expiry').forEach(input => {
+            input.addEventListener('change', () => { cart[input.dataset.index].expiryDate = input.value; });
         });
 
         if (window.lucide) window.lucide.createIcons({ root: cartContainer });
@@ -496,7 +496,7 @@ window.renderPurchases = function renderPurchases() {
         const tbody = container.querySelector('#confirm-items-list');
         tbody.innerHTML = cart.map((item, index) => {
             const cost = parseFloat(container.querySelector(`.input-cost[data-index="${index}"]`).value.replace(/\./g, ''));
-            const unitBadge = `<span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'}" style="font-size: 0.65rem; margin-left: 6px; padding: 2px 6px;">${esc(item.unit || '-')}</span>`;
+            const unitBadge = `<span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'}" style="margin-left: 6px;">${esc(item.unit || '-')}</span>`;
             return `
                 <tr>
                     <td>
@@ -535,6 +535,7 @@ window.renderPurchases = function renderPurchases() {
                 id: item.id,
                 name: item.name,
                 qty: item.qty,
+                expiryDate: item.expiryDate,
                 cost: parseFloat(container.querySelector(`.input-cost[data-index="${cart.indexOf(item)}"]`).value.replace(/\./g, ''))
             }))
         };

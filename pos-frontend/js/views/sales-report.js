@@ -58,7 +58,7 @@ window.renderSalesReport = function renderSalesReport() {
     const container = document.createElement('div');
     container.innerHTML = `
         <div class="card mb-4">
-            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div class="card-header">
                 <h3 class="card-title m-0">Ringkasan Penjualan</h3>
                 <select id="sales-month" class="form-select-modern" style="width: 180px;" aria-label="Pilih bulan"></select>
             </div>
@@ -67,7 +67,7 @@ window.renderSalesReport = function renderSalesReport() {
         </div>
 
         <div class="card mb-4">
-            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div class="card-header">
                 <h3 class="card-title m-0">Barang Terlaris</h3>
                 <div class="segment-control" id="sales-sort">
                     <button class="btn filter-btn active" data-key="qty" aria-pressed="true">Jumlah</button>
@@ -79,7 +79,7 @@ window.renderSalesReport = function renderSalesReport() {
         </div>
 
         <div class="card mb-4">
-            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div class="card-header">
                 <h3 class="card-title m-0">Omzet Harian</h3>
                 <span class="text-semibold" id="sales-day-info" aria-live="polite"></span>
             </div>

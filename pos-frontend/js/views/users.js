@@ -9,11 +9,9 @@ window.renderUsers = function renderUsers() {
     const roleOptions = roles.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
     
     container.innerHTML = `
-        <div class="card mb-4 p-2">
-            <div class="segment-control" style="max-width: 400px; margin: 0 auto;">
+        <div class="segment-control page-tabs">
                 <button class="segment-btn active" data-target="tab-users">Manajemen User</button>
                 <button class="segment-btn" data-target="tab-roles">Manajemen Role & Akses</button>
-            </div>
         </div>
 
         <!-- TAB USERS -->
@@ -21,17 +19,17 @@ window.renderUsers = function renderUsers() {
             <div class="card">
                 <div class="card-header">
                     <h3 class="card-title">Daftar Pengguna Sistem (User)</h3>
-                    <button class="btn btn-primary" id="btn-add-user">
-                        <i data-lucide="user-plus"></i> Tambah User
-                    </button>
-                </div>
-                
-                <div class="mb-4">
-                    <div class="input-icon" style="max-width: 300px;">
+                    <div class="toolbar">
+<div class="input-icon">
                         <i data-lucide="search"></i>
                         <input type="search" class="form-control" placeholder="Cari username atau nama..." id="search-user" autocomplete="off">
                     </div>
+<button class="btn btn-primary" id="btn-add-user">
+                        <i data-lucide="user-plus"></i> Tambah User
+                    </button>
+</div>
                 </div>
+                
 
                 <div class="table-responsive">
                     <table class="table">
@@ -352,7 +350,7 @@ window.renderUsers = function renderUsers() {
             let perms = [];
             try { perms = JSON.parse(r.permissions); } catch(e) {}
             
-            const badges = perms.map(p => `<span class="status-badge success" style="margin-right:4px; font-size:10px;">${esc(p.toUpperCase())}</span>`).join('');
+            const badges = perms.map(p => `<span class="status-badge success" >${esc(p.toUpperCase())}</span>`).join('');
             
             return `
             <tr>

@@ -8,17 +8,17 @@ window.renderMembers = function renderMembers() {
         <div class="card">
             <div class="card-header">
                 <h3 class="card-title">Daftar Member & Loyalitas</h3>
-                <button class="btn btn-primary" id="btn-add-member">
-                    <i data-lucide="user-plus"></i> Tambah Member
-                </button>
-            </div>
-            
-            <div class="mb-4">
-                <div class="input-icon" style="max-width: 300px;">
+                <div class="toolbar">
+<div class="input-icon">
                     <i data-lucide="search"></i>
                     <input type="text" class="form-control" placeholder="Cari nomor HP atau nama..." id="search-member">
                 </div>
+<button class="btn btn-primary" id="btn-add-member">
+                    <i data-lucide="user-plus"></i> Tambah Member
+                </button>
+</div>
             </div>
+            
 
             <div class="table-responsive">
                 <table class="table">

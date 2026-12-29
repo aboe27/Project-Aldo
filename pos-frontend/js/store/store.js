@@ -441,6 +441,18 @@ class Store {
 // Harga jual normal selalu boleh, walau di bawah modal. Sama dengan minSellPrice di server.js
 window.minSellPrice = item => Math.min(item.price, item.minPrice || item.cost);
 
+// Status expired satu barang, null kalau tidak punya tanggal expired.
+// days = sisa hari; status hanya diisi kalau stoknya masih ada
+const NEAR_EXPIRY_DAYS = 30;
+window.expiryInfo = item => {
+    if (!item.expiryDate) return null;
+    const [y, m, d] = item.expiryDate.split('-').map(Number);
+    const now = new Date();
+    const days = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+    const status = item.stock <= 0 ? '' : days < 0 ? 'expired' : days <= NEAR_EXPIRY_DAYS ? 'near' : '';
+    return { days, status, date: `${d}/${m}/${y}` };
+};
+
 // Bagian transaksi yang benar-benar uang masuk (atau keluar, untuk retur). Kasbon dihitung saat dilunasi,
 // dan retur kasbon hanya dihitung sebesar uang yang dikembalikan. Sama dengan cashShare di server.js
 window.cashShare = trx => {

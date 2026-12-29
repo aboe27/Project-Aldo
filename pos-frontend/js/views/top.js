@@ -29,17 +29,17 @@ window.renderTOP = function renderTOP() {
         <div class="card">
             <div class="card-header">
                 <h3 class="card-title">Manajemen Pelanggan Khusus (TOP / Kasbon)</h3>
-                <button class="btn btn-primary" id="btn-add-top">
-                    <i data-lucide="user-plus"></i> Daftarkan Pelanggan
-                </button>
-            </div>
-            
-            <div class="mb-4">
-                <div class="input-icon" style="max-width: 300px;">
+                <div class="toolbar">
+<div class="input-icon">
                     <i data-lucide="search"></i>
                     <input type="text" class="form-control" placeholder="Cari nama toko..." id="search-top">
                 </div>
+<button class="btn btn-primary" id="btn-add-top">
+                    <i data-lucide="user-plus"></i> Daftarkan Pelanggan
+                </button>
+</div>
             </div>
+            
 
             <div class="table-responsive">
                 <table class="table">

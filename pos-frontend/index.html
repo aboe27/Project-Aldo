@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>DUNSANAK JAYA</title>
     <link rel="icon" type="image/svg+xml" href="./img/favicon.svg">
     
@@ -15,12 +15,12 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     
     <!-- CSS -->
-    <link rel="stylesheet" href="./css/variables.css">
-    <link rel="stylesheet" href="./css/reset.css">
-    <link rel="stylesheet" href="./css/layout.css?v=33">
-    <link rel="stylesheet" href="./css/components.css">
-    <link rel="stylesheet" href="./css/views.css?v=32">
-    <link rel="stylesheet" href="./css/utilities.css">
+    <link rel="stylesheet" href="./css/variables.css?v=41">
+    <link rel="stylesheet" href="./css/reset.css?v=41">
+    <link rel="stylesheet" href="./css/layout.css?v=41">
+    <link rel="stylesheet" href="./css/components.css?v=41">
+    <link rel="stylesheet" href="./css/views.css?v=41">
+    <link rel="stylesheet" href="./css/utilities.css?v=41">
 </head>
 <body>
     <!-- Login Screen -->
@@ -33,22 +33,22 @@
             
             <form id="login-form">
                 <div class="form-group">
-                    <label class="form-label">Username</label>
+                    <label class="form-label" for="login-username">Username</label>
                     <div class="input-icon">
                         <i data-lucide="user"></i>
-                        <input type="text" class="form-control" id="login-username" placeholder="Masukkan username" required autofocus>
+                        <input type="text" class="form-control" id="login-username" placeholder="Masukkan username" autocomplete="username" autocapitalize="none" required autofocus>
                     </div>
                 </div>
                 
                 <div class="form-group mb-4">
-                    <label class="form-label">Password</label>
+                    <label class="form-label" for="login-password">Password</label>
                     <div class="input-icon">
                         <i data-lucide="lock"></i>
-                        <input type="password" class="form-control" id="login-password" placeholder="Masukkan password" required>
+                        <input type="password" class="form-control" id="login-password" placeholder="Masukkan password" autocomplete="current-password" required>
                     </div>
                 </div>
                 
-                <div id="login-error" class="login-error" style="display: none;">
+                <div id="login-error" class="login-error" role="alert" style="display: none;">
                     Username atau password salah!
                 </div>
                 
@@ -74,55 +74,69 @@
                 </div>
             </div>
             
-            <nav class="sidebar-nav">
-                <a href="#/dashboard" class="nav-item active" data-route="/dashboard">
-                    <i data-lucide="layout-dashboard"></i>
-                    <span>Dashboard</span>
-                </a>
-                <a href="#/pos" class="nav-item" data-route="/pos">
-                    <i data-lucide="calculator"></i>
-                    <span>Kasir (POS)</span>
-                </a>
-                <a href="#/inventory" class="nav-item" data-route="/inventory">
-                    <i data-lucide="boxes"></i>
-                    <span>Inventaris</span>
-                </a>
-                <a href="#/members" class="nav-item" data-route="/members">
-                    <i data-lucide="users"></i>
-                    <span>Member</span>
-                </a>
-                <a href="#/purchases" class="nav-item" data-route="/purchases">
-                    <i data-lucide="shopping-cart"></i>
-                    <span>Pembelian Supplier</span>
-                </a>
-                <a href="#/returns" class="nav-item" data-route="/returns">
-                    <i data-lucide="undo-2"></i>
-                    <span>Retur Barang</span>
-                </a>
-                <a href="#/top" class="nav-item" data-route="/top">
-                    <i data-lucide="credit-card"></i>
-                    <span>Pelanggan TOP</span>
-                </a>
-                <a href="#/finance" class="nav-item" data-route="/finance">
-                    <i data-lucide="pie-chart"></i>
-                    <span>Keuangan</span>
-                </a>
-                <a href="#/sales-report" class="nav-item" data-route="/sales-report">
-                    <i data-lucide="bar-chart-3"></i>
-                    <span>Laporan Penjualan</span>
-                </a>
-                <a href="#/employees" class="nav-item" data-route="/employees">
-                    <i data-lucide="id-card"></i>
-                    <span>Karyawan & Gaji</span>
-                </a>
-                <a href="#/users" class="nav-item" data-route="/users">
-                    <i data-lucide="shield-check"></i>
-                    <span>Administrasi User</span>
-                </a>
-                <a href="#/settings" class="nav-item" data-route="/settings">
-                    <i data-lucide="settings"></i>
-                    <span>System Setting</span>
-                </a>
+            <nav class="sidebar-nav" aria-label="Menu utama">
+                <div class="nav-group">
+                    <a href="#/dashboard" class="nav-item active" data-route="/dashboard">
+                        <i data-lucide="layout-dashboard"></i>
+                        <span>Dashboard</span>
+                    </a>
+                </div>
+                <div class="nav-group">
+                    <p class="nav-label">Penjualan</p>
+                    <a href="#/pos" class="nav-item" data-route="/pos">
+                        <i data-lucide="calculator"></i>
+                        <span>Kasir (POS)</span>
+                    </a>
+                    <a href="#/members" class="nav-item" data-route="/members">
+                        <i data-lucide="users"></i>
+                        <span>Member</span>
+                    </a>
+                    <a href="#/top" class="nav-item" data-route="/top">
+                        <i data-lucide="credit-card"></i>
+                        <span>Pelanggan TOP</span>
+                    </a>
+                    <a href="#/sales-report" class="nav-item" data-route="/sales-report">
+                        <i data-lucide="bar-chart-3"></i>
+                        <span>Laporan Penjualan</span>
+                    </a>
+                </div>
+                <div class="nav-group">
+                    <p class="nav-label">Barang</p>
+                    <a href="#/inventory" class="nav-item" data-route="/inventory">
+                        <i data-lucide="boxes"></i>
+                        <span>Inventaris</span>
+                    </a>
+                    <a href="#/purchases" class="nav-item" data-route="/purchases">
+                        <i data-lucide="shopping-cart"></i>
+                        <span>Pembelian Supplier</span>
+                    </a>
+                    <a href="#/returns" class="nav-item" data-route="/returns">
+                        <i data-lucide="undo-2"></i>
+                        <span>Retur Barang</span>
+                    </a>
+                </div>
+                <div class="nav-group">
+                    <p class="nav-label">Keuangan</p>
+                    <a href="#/finance" class="nav-item" data-route="/finance">
+                        <i data-lucide="pie-chart"></i>
+                        <span>Keuangan</span>
+                    </a>
+                    <a href="#/employees" class="nav-item" data-route="/employees">
+                        <i data-lucide="id-card"></i>
+                        <span>Karyawan & Gaji</span>
+                    </a>
+                </div>
+                <div class="nav-group">
+                    <p class="nav-label">Sistem</p>
+                    <a href="#/users" class="nav-item" data-route="/users">
+                        <i data-lucide="shield-check"></i>
+                        <span>Administrasi User</span>
+                    </a>
+                    <a href="#/settings" class="nav-item" data-route="/settings">
+                        <i data-lucide="settings"></i>
+                        <span>System Setting</span>
+                    </a>
+                </div>
             </nav>
             
             <div class="sidebar-footer">
@@ -135,24 +149,25 @@
                         <p class="role">Superadmin</p>
                     </div>
                 </div>
-                <button class="btn-logout" title="Keluar">
+                <button class="btn-logout" title="Keluar" aria-label="Keluar">
                     <i data-lucide="log-out"></i>
                 </button>
             </div>
         </aside>
+        <div class="sidebar-scrim" id="sidebar-scrim"></div>
 
         <!-- Main Content Area -->
         <main id="main-content" class="main-content">
             <header class="topbar">
-                <button id="mobile-menu-btn" class="mobile-menu-btn">
+                <button id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Buka menu">
                     <i data-lucide="menu"></i>
                 </button>
                 <div class="topbar-title">
                     <h1 id="page-title">Dashboard</h1>
                 </div>
-                <div class="topbar-actions" style="position: relative;">
+                <div class="topbar-actions">
                     <div class="time-display" id="current-time">12:00:00</div>
-                    <button class="btn-icon" id="btn-notifications" title="Notifikasi">
+                    <button class="btn-icon" id="btn-notifications" title="Notifikasi" aria-label="Notifikasi">
                         <i data-lucide="bell"></i>
                         <span class="badge" id="notification-badge" style="display: none;">0</span>
                     </button>
@@ -177,26 +192,30 @@
             <div id="view-container" class="view-container">
                 <!-- Dynamic views will be injected here -->
             </div>
+
+            <!-- Navigasi bawah untuk HP, diisi app.js sesuai hak akses -->
+            <nav class="bottom-nav" id="bottom-nav" aria-label="Menu cepat"></nav>
         </main>
     </div>
 
     <!-- JS Scripts (Standard scripts to avoid CORS on file://) -->
-    <script src="./js/store/store.js?v=36"></script>
-    <script src="./js/brand.js?v=27"></script>
-    <script src="./js/views/dashboard.js?v=20"></script>
-    <script src="./js/views/pos.js?v=31"></script>
-    <script src="./js/views/inventory.js?v=29"></script>
-    <script src="./js/views/members.js?v=36"></script>
-    <script src="./js/views/top.js?v=20"></script>
-    <script src="./js/views/finance.js?v=36"></script>
-    <script src="./js/views/sales-report.js?v=36"></script>
-    <script src="./js/views/purchases.js?v=36"></script>
-    <script src="./js/views/returns.js?v=36"></script>
-    <script src="./js/views/employees.js?v=21"></script>
-    <script src="./js/views/users.js?v=36"></script>
-    <script src="./js/views/settings.js?v=25"></script>
-    <script src="./js/auth.js?v=20"></script>
-    <script src="./js/app.js?v=36"></script>
+    <script src="./js/store/store.js?v=41"></script>
+    <script src="./js/brand.js?v=41"></script>
+    <script src="./js/views/dashboard.js?v=41"></script>
+    <script src="./js/views/pos.js?v=41"></script>
+    <script src="./js/views/inventory.js?v=41"></script>
+    <script src="./js/views/members.js?v=41"></script>
+    <script src="./js/views/top.js?v=41"></script>
+    <script src="./js/views/finance.js?v=41"></script>
+    <script src="./js/views/sales-report.js?v=41"></script>
+    <script src="./js/views/purchases.js?v=41"></script>
+    <script src="./js/views/returns.js?v=41"></script>
+    <script src="./js/views/employees.js?v=41"></script>
+    <script src="./js/views/users.js?v=41"></script>
+    <script src="./js/views/settings.js?v=41"></script>
+    <script src="./js/auth.js?v=41"></script>
+    <script src="./js/ui.js?v=41"></script>
+    <script src="./js/app.js?v=41"></script>
     <script>
         // Initialize icons
         lucide.createIcons();

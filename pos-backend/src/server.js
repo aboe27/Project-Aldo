@@ -351,7 +351,7 @@ async function generateNextProductCode() {
   return `BRG-${(maxId + 1).toString().padStart(3, '0')}`;
 }
 
-const PRODUCT_FIELDS = ['name', 'unit', 'stock', 'cost', 'price', 'minPrice'];
+const PRODUCT_FIELDS = ['name', 'unit', 'stock', 'cost', 'price', 'minPrice', 'expiryDate'];
 
 const rupiah = n => 'Rp ' + n.toLocaleString('id-ID');
 
@@ -364,6 +364,20 @@ function checkMinPrice(product) {
   if (product.minPrice > product.price) throw new RequestError('Batas minimal jual tidak boleh melebihi harga jual');
 }
 
+// Tanggal expired disimpan sebagai teks YYYY-MM-DD supaya tidak bergeser karena zona waktu
+function checkExpiry(date) {
+  if (date === undefined || date === '') return;
+  const parsed = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date) : NaN;
+  if (isNaN(parsed) || parsed.toISOString().slice(0, 10) !== date) throw new RequestError('Tanggal expired tidak valid');
+}
+
+// Stok baru datang: selama stok lama masih ada, tanggal yang lebih dekat tetap dipakai
+function nearestExpiry(product, incoming = '') {
+  checkExpiry(incoming);
+  if (product.stock <= 0 || !product.expiryDate) return incoming;
+  return incoming && incoming < product.expiryDate ? incoming : product.expiryDate;
+}
+
 // Total satu baris keranjang; customTotal = total yang diketik kasir
 const lineTotal = i => i.customTotal ?? i.price * i.qty;
 
@@ -374,6 +388,7 @@ app.get('/api/inventory', async (req, res) => {
 
 app.post('/api/inventory', allow('inventory'), async (req, res) => {
   try {
+    checkExpiry(req.body.expiryDate);
     const data = { ...pick(req.body, PRODUCT_FIELDS), code: await generateNextProductCode() };
     const item = await prisma.$transaction(async (db) => {
       const created = await db.product.create({ data });
@@ -392,7 +407,11 @@ app.put('/api/inventory/:id', allow('inventory'), async (req, res) => {
     const item = await prisma.$transaction(async (db) => {
       const oldItem = await db.product.findUnique({ where: { id: req.params.id } });
       if (!oldItem) throw new RequestError('Barang tidak ditemukan');
-      const updated = await db.product.update({ where: { id: oldItem.id }, data: pick(req.body, PRODUCT_FIELDS) });
+      const data = pick(req.body, PRODUCT_FIELDS);
+      checkExpiry(data.expiryDate);
+      // Restock: newExpiry = tanggal expired barang yang baru datang
+      if (data.expiryDate === undefined && data.stock > oldItem.stock) data.expiryDate = nearestExpiry(oldItem, req.body.newExpiry);
+      const updated = await db.product.update({ where: { id: oldItem.id }, data });
       checkMinPrice(updated);
       const added = updated.stock - oldItem.stock;
       if (added > 0) await recordStockIn(db, updated, added, 'Restock (Inventaris)');
@@ -418,11 +437,12 @@ app.post('/api/inventory/split', allow('inventory'), async (req, res) => {
       });
       if (count === 0) throw new RequestError('Stok Dus kosong, tidak bisa memecah');
 
+      const { expiryDate } = await db.product.findUnique({ where: { id: sourceId } });
       const target = await db.product.findFirst({ where: { name: targetName, unit: 'Pcs' } });
       if (target) {
         await db.product.update({
           where: { id: target.id },
-          data: { stock: { increment: conversionRate } }
+          data: { stock: { increment: conversionRate }, expiryDate: nearestExpiry(target, expiryDate) }
         });
       } else {
         await db.product.create({
@@ -432,7 +452,8 @@ app.post('/api/inventory/split', allow('inventory'), async (req, res) => {
             stock: conversionRate,
             cost: targetCost,
             price: targetPrice,
-            unit: 'Pcs'
+            unit: 'Pcs',
+            expiryDate
           }
         });
       }
@@ -714,9 +735,11 @@ app.post('/api/purchases', allow('purchases'), async (req, res) => {
 
       // 2. Update Stock and Cost (HPP)
       for (const item of items) {
+        const product = await db.product.findUnique({ where: { id: item.id } });
+        if (!product) throw new RequestError('Barang tidak ditemukan');
         await db.product.update({
           where: { id: item.id },
-          data: { stock: { increment: item.qty }, cost: item.cost }
+          data: { stock: { increment: item.qty }, cost: item.cost, expiryDate: nearestExpiry(product, item.expiryDate) }
         });
       }
 

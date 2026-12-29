@@ -34,7 +34,7 @@ window.renderFinance = function renderFinance() {
         EXPIRED: { key: 'cost', label: 'Harga modal', date: 'Tanggal Dibuang', example: 'Contoh: Lewat tanggal 20 Desember' }
     };
     const costCard = (id, title, icon, color) => `
-                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                <div class="stat-tile">
                     <div class="stat-icon ${color}">
                         <i data-lucide="${icon}"></i>
                     </div>
@@ -47,19 +47,23 @@ window.renderFinance = function renderFinance() {
     const container = document.createElement('div');
     
     container.innerHTML = `
-        <div class="card mb-4">
-            <div class="card-header border-bottom pb-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
-                <h3 class="card-title m-0">Laporan Keuangan</h3>
-                <div class="d-flex gap-3 align-items-center flex-wrap">
-                    
-                    <div class="segment-control">
+        <div class="finance-bar">
+            <div class="segment-control page-tabs" id="finance-tabs">
+                <button class="segment-btn active" data-target="fin-summary">Ringkasan</button>
+                <button class="segment-btn" data-target="fin-costs">Biaya</button>
+                <button class="segment-btn" data-target="fin-suppliers">Supplier</button>
+                <button class="segment-btn" data-target="fin-assets">Aset</button>
+                <button class="segment-btn" data-target="fin-history">Transaksi</button>
+            </div>
+            <div class="period-filter" id="finance-period">
+<div class="segment-control">
                         <button class="btn filter-btn active" data-type="today">Hari Ini</button>
                         <button class="btn filter-btn" data-type="week">Minggu Ini</button>
                         <button class="btn filter-btn" data-type="month">Bulanan</button>
                         <button class="btn filter-btn" data-type="year">Tahunan</button>
                     </div>
                     
-                    <div class="d-flex gap-2" id="filter-dropdowns" style="transition: all 0.3s ease;">
+                    <div class="d-flex gap-2" id="filter-dropdowns">
                         <select id="filter-month" class="form-select-modern" style="width: 140px; display: none;">
                             ${months.map((m, i) => `<option value="${i}" ${i === selectedMonth ? 'selected' : ''}>${m}</option>`).join('')}
                         </select>
@@ -68,10 +72,16 @@ window.renderFinance = function renderFinance() {
                             <!-- populated below -->
                         </select>
                     </div>
-                </div>
             </div>
-            <div class="dashboard-grid mt-4">
-                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+        </div>
+
+        <div id="fin-summary" class="tab-pane">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h3 class="card-title">Laporan Keuangan</h3>
+            </div>
+            <div class="dashboard-grid finance-kpis">
+                <div class="stat-tile">
                     <div class="stat-icon primary">
                         <i data-lucide="arrow-down-left"></i>
                     </div>
@@ -81,7 +91,7 @@ window.renderFinance = function renderFinance() {
                     </div>
                 </div>
                 
-                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                <div class="stat-tile">
                     <div class="stat-icon danger">
                         <i data-lucide="arrow-up-right"></i>
                     </div>
@@ -91,7 +101,7 @@ window.renderFinance = function renderFinance() {
                     </div>
                 </div>
 
-                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                <div class="stat-tile">
                     <div class="stat-icon success">
                         <i data-lucide="pie-chart"></i>
                     </div>
@@ -101,7 +111,7 @@ window.renderFinance = function renderFinance() {
                     </div>
                 </div>
 
-                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                <div class="stat-tile">
                     <div class="stat-icon warning">
                         <i data-lucide="clock"></i>
                     </div>
@@ -111,7 +121,7 @@ window.renderFinance = function renderFinance() {
                     </div>
                 </div>
 
-                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
+                <div class="stat-tile">
                     <div class="stat-icon danger">
                         <i data-lucide="truck"></i>
                     </div>
@@ -123,7 +133,24 @@ window.renderFinance = function renderFinance() {
             </div>
         </div>
 
-        <div class="card mb-4">
+        <div class="card">
+            <div class="card-header flex-wrap gap-3">
+                <div>
+                    <h3 class="card-title">Margin Bersih vs Biaya Operasional</h3>
+                    <div class="text-sm text-muted" id="compare-info"></div>
+                </div>
+                <select id="compare-month" class="form-select-modern" style="width: 190px;" aria-label="Pilih bulan grafik">
+                    <!-- populated below -->
+                </select>
+            </div>
+            <div id="compare-chart">
+                <!-- grafik injected here -->
+            </div>
+        </div>
+        </div>
+
+        <div id="fin-costs" class="tab-pane" style="display: none;">
+        <div class="card">
             <div class="card-header flex-wrap gap-3">
                 <div>
                     <h3 class="card-title">Biaya Operasional</h3>
@@ -133,16 +160,16 @@ window.renderFinance = function renderFinance() {
                     <i data-lucide="plus"></i> Tambah Biaya
                 </button>
             </div>
-            <div class="dashboard-grid mt-4">
+            <div class="dashboard-grid cost-kpis">
                 ${costCard('stat-cost-total', 'Total Biaya Operasional', 'receipt-text', 'danger')}
-                ${costCard('stat-salary', 'Gaji Karyawan', 'wallet', 'primary')}
-                ${costCard('stat-cost-LISTRIK', 'Listrik', 'zap', 'warning')}
-                ${costCard('stat-cost-AIR', 'Air', 'droplets', 'primary')}
-                ${costCard('stat-cost-WIFI', 'WiFi', 'wifi', 'success')}
-                ${costCard('stat-cost-BARANG', 'Barang Dipakai Sendiri', 'package-open', 'primary')}
-                ${costCard('stat-cost-REJECT', 'Barang Reject', 'package-x', 'danger')}
-                ${costCard('stat-cost-EXPIRED', 'Barang Expired', 'calendar-x', 'danger')}
-                ${costCard('stat-cost-LAINNYA', 'Lainnya', 'ellipsis', 'warning')}
+                ${costCard('stat-salary', 'Gaji Karyawan', 'wallet', 'neutral')}
+                ${costCard('stat-cost-LISTRIK', 'Listrik', 'zap', 'neutral')}
+                ${costCard('stat-cost-AIR', 'Air', 'droplets', 'neutral')}
+                ${costCard('stat-cost-WIFI', 'WiFi', 'wifi', 'neutral')}
+                ${costCard('stat-cost-BARANG', 'Barang Dipakai Sendiri', 'package-open', 'neutral')}
+                ${costCard('stat-cost-REJECT', 'Barang Reject', 'package-x', 'neutral')}
+                ${costCard('stat-cost-EXPIRED', 'Barang Expired', 'calendar-x', 'neutral')}
+                ${costCard('stat-cost-LAINNYA', 'Lainnya', 'ellipsis', 'neutral')}
             </div>
             <div class="table-responsive">
                 <table class="table">
@@ -161,63 +188,10 @@ window.renderFinance = function renderFinance() {
                 </table>
             </div>
         </div>
-
-        <div class="card mb-4">
-            <div class="card-header flex-wrap gap-3">
-                <div>
-                    <h3 class="card-title">Margin Bersih vs Biaya Operasional</h3>
-                    <div class="text-sm text-muted" id="compare-info"></div>
-                </div>
-                <select id="compare-month" class="form-select-modern" style="width: 190px;" aria-label="Pilih bulan grafik">
-                    <!-- populated below -->
-                </select>
-            </div>
-            <div id="compare-chart">
-                <!-- grafik injected here -->
-            </div>
         </div>
 
-        <div class="card mb-4">
-            <div class="card-header">
-                <div>
-                    <h3 class="card-title">Nilai Aset Barang</h3>
-                    <div class="text-sm text-muted">Dihitung dari seluruh stok saat ini, tidak mengikuti periode di atas.</div>
-                </div>
-            </div>
-            <div class="dashboard-grid mt-4">
-                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
-                    <div class="stat-icon primary">
-                        <i data-lucide="boxes"></i>
-                    </div>
-                    <div class="stat-details">
-                        <h3>Total Aset (Harga Modal)</h3>
-                        <div class="value" id="stat-asset">Rp 0</div>
-                    </div>
-                </div>
-
-                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
-                    <div class="stat-icon success">
-                        <i data-lucide="tag"></i>
-                    </div>
-                    <div class="stat-details">
-                        <h3>Total Jika Semua Terjual (Harga Jual)</h3>
-                        <div class="value" id="stat-asset-sale">Rp 0</div>
-                    </div>
-                </div>
-
-                <div class="card stat-card" style="box-shadow: none; border: 1px solid var(--border-color);">
-                    <div class="stat-icon warning">
-                        <i data-lucide="trending-up"></i>
-                    </div>
-                    <div class="stat-details">
-                        <h3>Total Margin Jika Semua Terjual</h3>
-                        <div class="value" id="stat-asset-margin">Rp 0</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="card mb-4">
+        <div id="fin-suppliers" class="tab-pane" style="display: none;">
+        <div class="card">
             <div class="card-header">
                 <div>
                     <h3 class="card-title">Laporan Pembelian & Hutang Supplier</h3>
@@ -243,13 +217,54 @@ window.renderFinance = function renderFinance() {
                 </table>
             </div>
         </div>
+        </div>
 
+        <div id="fin-assets" class="tab-pane" style="display: none;">
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h3 class="card-title">Nilai Aset Barang</h3>
+                    <div class="text-sm text-muted">Dihitung dari seluruh stok saat ini.</div>
+                </div>
+            </div>
+            <div class="dashboard-grid mt-4">
+                <div class="stat-tile">
+                    <div class="stat-icon primary">
+                        <i data-lucide="boxes"></i>
+                    </div>
+                    <div class="stat-details">
+                        <h3>Total Aset (Harga Modal)</h3>
+                        <div class="value" id="stat-asset">Rp 0</div>
+                    </div>
+                </div>
+
+                <div class="stat-tile">
+                    <div class="stat-icon success">
+                        <i data-lucide="tag"></i>
+                    </div>
+                    <div class="stat-details">
+                        <h3>Total Jika Semua Terjual (Harga Jual)</h3>
+                        <div class="value" id="stat-asset-sale">Rp 0</div>
+                    </div>
+                </div>
+
+                <div class="stat-tile">
+                    <div class="stat-icon warning">
+                        <i data-lucide="trending-up"></i>
+                    </div>
+                    <div class="stat-details">
+                        <h3>Total Margin Jika Semua Terjual</h3>
+                        <div class="value" id="stat-asset-margin">Rp 0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        </div>
+
+        <div id="fin-history" class="tab-pane" style="display: none;">
         <div class="card">
             <div class="card-header">
                 <h3 class="card-title">Riwayat Transaksi Terakhir</h3>
-                <button class="btn btn-secondary">
-                    <i data-lucide="download"></i> Export Excel
-                </button>
             </div>
             
             <div class="table-responsive">
@@ -269,19 +284,20 @@ window.renderFinance = function renderFinance() {
                     </tbody>
                 </table>
             </div>
-            <div id="finance-pagination" class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top" style="padding: 16px;">
+            <div id="finance-pagination" class="pager">
                 <!-- pagination injected here -->
             </div>
         </div>
-        
+        </div>
+
         <!-- Tambah Biaya Operasional -->
         <div class="modal-overlay" id="cost-modal">
-            <div class="modal" style="max-height: 100vh; display: flex; flex-direction: column;">
+            <div class="modal">
                 <div class="modal-header">
                     <h3 class="modal-title">Tambah Biaya Operasional</h3>
                     <button class="btn-close" id="btn-close-cost"><i data-lucide="x"></i></button>
                 </div>
-                <div class="modal-body" style="overflow-y: auto;">
+                <div class="modal-body">
                     <div class="form-group">
                         <label class="form-label" for="cost-category">Jenis Biaya</label>
                         <select class="form-control" id="cost-category">
@@ -328,7 +344,7 @@ window.renderFinance = function renderFinance() {
                     <button class="btn-close" id="btn-close-finance-receipt"><i data-lucide="x"></i></button>
                 </div>
                 <div class="modal-body bg-slate-50">
-                    <div id="finance-receipt-content" style="background: white; padding: 16px; border: 1px solid var(--border-color); border-radius: var(--radius-md); font-family: monospace; color: #000;">
+                    <div id="finance-receipt-content" class="receipt-paper">
                         <!-- Receipt injected here -->
                     </div>
                 </div>
@@ -400,13 +416,13 @@ window.renderFinance = function renderFinance() {
             </div>
             <div class="d-flex gap-1">
                 <button class="btn btn-secondary btn-sm" id="btn-prev-page" ${currentPage === 1 ? 'disabled' : ''}>
-                    <i data-lucide="chevron-left" style="width: 14px; height: 14px;"></i> Prev
+                    <i data-lucide="chevron-left" style="width: 14px; height: 14px;"></i> Sebelumnya
                 </button>
                 <div class="d-flex align-items-center px-2 text-sm text-semibold">
-                    Page ${currentPage} of ${totalPages}
+                    Hal ${currentPage} dari ${totalPages}
                 </div>
                 <button class="btn btn-secondary btn-sm" id="btn-next-page" ${currentPage === totalPages ? 'disabled' : ''}>
-                    Next <i data-lucide="chevron-right" style="width: 14px; height: 14px;"></i>
+                    Berikutnya <i data-lucide="chevron-right" style="width: 14px; height: 14px;"></i>
                 </button>
             </div>
         `;
@@ -741,8 +757,10 @@ window.renderFinance = function renderFinance() {
                 </div>
             </div>
             <div class="compare-labels">${rows.map(r => `<div>${r.label}</div>`).join('')}</div>
-            <div class="table-responsive mt-4">
-                <table class="table">
+            <details class="mt-4">
+                <summary class="text-sm text-semibold">Lihat rincian angka</summary>
+                <div class="table-responsive mt-2">
+                <table class="table table-keep">
                     <thead><tr><th>${isMonth ? 'Tanggal' : 'Bulan'}</th><th>Margin Bersih</th><th>Biaya Operasional</th><th>Sisa</th></tr></thead>
                     <tbody>
                         ${rows.map(r => `
@@ -754,7 +772,8 @@ window.renderFinance = function renderFinance() {
                             </tr>`).join('')}
                     </tbody>
                 </table>
-            </div>`;
+                </div>
+            </details>`;
 
         const show = (id, value) => { container.querySelector('#' + id).textContent = rp(value); };
         show('compare-margin', total('margin'));
@@ -858,16 +877,12 @@ window.renderFinance = function renderFinance() {
         // Setup UI visibility
         const dropdownsContainer = container.querySelector('#filter-dropdowns');
         if (currentFilterType === 'month' || currentFilterType === 'year') {
-            dropdownsContainer.style.opacity = '1';
-            dropdownsContainer.style.pointerEvents = 'auto';
-            dropdownsContainer.style.transform = 'translateX(0)';
+            dropdownsContainer.style.display = '';
             
             monthSelect.style.display = (currentFilterType === 'month') ? 'block' : 'none';
             yearSelect.style.display = 'block';
         } else {
-            dropdownsContainer.style.opacity = '0';
-            dropdownsContainer.style.pointerEvents = 'none';
-            dropdownsContainer.style.transform = 'translateX(-10px)';
+            dropdownsContainer.style.display = 'none';
         }
         
         // Update buttons state
@@ -921,6 +936,14 @@ window.renderFinance = function renderFinance() {
         renderCompareChart();
         renderAssets();
     }
+
+    // Tab halaman; Aset memakai stok saat ini, jadi pilihan periode disembunyikan
+    const financeTabs = container.querySelectorAll('#finance-tabs .segment-btn');
+    financeTabs.forEach(btn => btn.addEventListener('click', () => {
+        financeTabs.forEach(b => b.classList.toggle('active', b === btn));
+        container.querySelectorAll('.tab-pane').forEach(pane => { pane.style.display = pane.id === btn.dataset.target ? '' : 'none'; });
+        container.querySelector('#finance-period').style.display = btn.dataset.target === 'fin-assets' ? 'none' : '';
+    }));
 
     // Event listeners for filters
     filterBtns.forEach(btn => {

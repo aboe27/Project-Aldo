@@ -37,6 +37,7 @@ model Product {
   price     Int
   minPrice  Int      @default(0) // Batas minimal jual; 0 = belum diisi, memakai harga modal
   unit      String
+  expiryDate String  @default("") // YYYY-MM-DD, tanggal terdekat dari stok yang ada; kosong = tidak ada expired
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

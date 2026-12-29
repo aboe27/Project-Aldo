@@ -6,11 +6,9 @@ window.renderEmployees = function renderEmployees() {
     const container = document.createElement('div');
 
     container.innerHTML = `
-        <div class="card mb-4 p-2">
-            <div class="segment-control" style="max-width: 400px; margin: 0 auto;">
+        <div class="segment-control page-tabs">
                 <button class="segment-btn active" data-target="tab-employees">Daftar Karyawan</button>
                 <button class="segment-btn" data-target="tab-salaries">Penggajian</button>
-            </div>
         </div>
 
         <!-- TAB DAFTAR KARYAWAN -->
@@ -18,15 +16,15 @@ window.renderEmployees = function renderEmployees() {
             <div class="card">
                 <div class="card-header">
                     <h3 class="card-title">Daftar Karyawan</h3>
-                    <button class="btn btn-primary" id="btn-add-employee">
-                        <i data-lucide="user-plus"></i> Tambah Karyawan
-                    </button>
-                </div>
-                <div class="mb-4">
-                    <div class="input-icon" style="max-width: 300px;">
+                    <div class="toolbar">
+<div class="input-icon">
                         <i data-lucide="search"></i>
                         <input type="search" class="form-control" placeholder="Cari nama atau jabatan..." id="search-employee" autocomplete="off">
                     </div>
+<button class="btn btn-primary" id="btn-add-employee">
+                        <i data-lucide="user-plus"></i> Tambah Karyawan
+                    </button>
+</div>
                 </div>
                 <div class="table-responsive">
                     <table class="table">

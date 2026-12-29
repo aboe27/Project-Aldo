@@ -104,10 +104,14 @@ class App {
         this.updateTime();
         setInterval(() => this.updateTime(), 1000);
 
-        // Sidebar interactions for mobile
-        document.getElementById('mobile-menu-btn').addEventListener('click', () => {
-            document.getElementById('sidebar').classList.toggle('open');
-        });
+        // Menu samping di tablet dan HP
+        this.sidebar = document.getElementById('sidebar');
+        this.bottomNav = document.getElementById('bottom-nav');
+        const toggleMenu = () => this.sidebar.classList.toggle('open');
+        document.getElementById('mobile-menu-btn').addEventListener('click', toggleMenu);
+        document.getElementById('sidebar-scrim').addEventListener('click', toggleMenu);
+        this.bottomNav.addEventListener('click', e => { if (e.target.closest('button')) toggleMenu(); });
+        this.navItems.forEach(item => { item.title = item.textContent.trim(); });
 
         // Router
         window.addEventListener('hashchange', () => this.handleRoute());
@@ -160,9 +164,43 @@ class App {
                     item.style.display = 'none';
                 }
             });
+            this.renderBottomNav();
         } catch (e) {
             console.error('Error applying RBAC', e);
         }
+    }
+
+    // Menu yang boleh dibuka user ini
+    canOpen(path) {
+        const item = [...this.navItems].find(n => n.getAttribute('data-route') === path);
+        return !!item && item.style.display !== 'none';
+    }
+
+    // HP: empat menu tersering yang boleh dibuka, sisanya lewat tombol Menu
+    renderBottomNav() {
+        document.querySelectorAll('.nav-group').forEach(group => {
+            group.hidden = ![...group.querySelectorAll('.nav-item')].some(n => n.style.display !== 'none');
+        });
+        const labels = { '/dashboard': 'Dashboard', '/pos': 'Kasir', '/inventory': 'Inventaris', '/finance': 'Keuangan', '/returns': 'Retur', '/purchases': 'Pembelian', '/members': 'Member', '/top': 'TOP' };
+        const icons = { '/dashboard': 'layout-dashboard', '/pos': 'calculator', '/inventory': 'boxes', '/finance': 'pie-chart', '/returns': 'undo-2', '/purchases': 'shopping-cart', '/members': 'users', '/top': 'credit-card' };
+        const paths = Object.keys(labels).filter(path => this.canOpen(path)).slice(0, 4);
+        if (this.bottomNav.dataset.paths === paths.join()) return;
+        this.bottomNav.dataset.paths = paths.join();
+        this.bottomNav.innerHTML = paths.map(path => `
+            <a href="#${path}" data-route="${path}"><i data-lucide="${icons[path]}"></i><span>${labels[path]}</span></a>`).join('')
+            + '<button type="button"><i data-lucide="menu"></i><span>Menu</span></button>';
+        this.markActive();
+        if (window.lucide) window.lucide.createIcons({ root: this.bottomNav });
+    }
+
+    markActive() {
+        const hash = window.location.hash.substring(1) || '/dashboard';
+        [...this.navItems, ...this.bottomNav.querySelectorAll('a')].forEach(item => {
+            const active = item.getAttribute('data-route') === hash;
+            item.classList.toggle('active', active);
+            if (active) item.setAttribute('aria-current', 'page');
+            else item.removeAttribute('aria-current');
+        });
     }
 
     initNotifications() {
@@ -266,17 +304,13 @@ class App {
             this.pageTitle.textContent = route.title;
             
             // Update Active Nav
-            this.navItems.forEach(item => {
-                item.classList.remove('active');
-                if (item.getAttribute('data-route') === hash) {
-                    item.classList.add('active');
-                }
-            });
+            this.markActive();
 
             // Close sidebar on mobile after navigation
-            document.getElementById('sidebar').classList.remove('open');
+            this.sidebar.classList.remove('open');
 
             // Render view
+            this.viewContainer.scrollTop = 0;
             const content = route.render();
             if (typeof content === 'string') {
                 this.viewContainer.innerHTML = content;

@@ -61,95 +61,89 @@ window.renderPOS = function renderPOS() {
 
     container.innerHTML = `
         <div class="pos-catalog">
-            <div class="catalog-search">
-                <div class="input-icon">
-                    <i data-lucide="search"></i>
-                    <input type="text" class="form-control" id="search-product" placeholder="Cari nama barang atau scan barcode..." autofocus>
-                </div>
+            <div class="input-icon">
+                <i data-lucide="search"></i>
+                <input type="text" class="form-control" id="search-product" placeholder="Cari barang atau scan barcode..." aria-label="Cari barang" autocomplete="off" autofocus>
             </div>
             
             <div class="catalog-grid" id="product-grid">
                 <!-- Products injected here -->
             </div>
+            <button type="button" class="cart-bar" id="btn-open-cart">
+                <span><i data-lucide="shopping-cart"></i> <span id="cart-bar-count">Keranjang kosong</span></span>
+                <span id="cart-bar-total">Rp 0</span>
+            </button>
         </div>
 
         <div class="pos-cart">
             <div class="cart-header">
-                <h3 class="card-title">Keranjang Kasir</h3>
+                <button type="button" class="btn-cart-back" id="btn-close-cart" aria-label="Kembali ke daftar barang"><i data-lucide="arrow-left"></i></button>
+                <h3 class="card-title">Keranjang</h3>
                 <button class="btn btn-secondary btn-sm" id="btn-clear-cart">
                     <i data-lucide="trash-2"></i> Kosongkan
                 </button>
             </div>
-            
+
             <div class="cart-items" id="cart-items-container">
-                <!-- Cart items injected here -->
-                <div class="text-center text-muted p-4 mt-4">
-                    Keranjang masih kosong.<br>Pilih barang dari daftar.
-                </div>
+                <div class="cart-empty"><i data-lucide="shopping-cart"></i>Keranjang masih kosong.<br>Pilih barang dari daftar.</div>
             </div>
 
             <div class="cart-summary">
-                <div class="summary-row subtotal">
-                    <span>Subtotal</span>
-                    <span id="cart-subtotal">Rp 0</span>
+                <div class="summary-row">
+                    <div>
+                        <div class="text-xs">Pelanggan</div>
+                        <div id="member-name" class="text-semibold text-sm text-main">Umum (Bukan Member)</div>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" id="btn-set-member">Ganti</button>
                 </div>
 
-                <!-- Action Group: Pelanggan & Diskon -->
-                <div class="cart-action-group mt-2">
-                    <div class="cart-action-row mb-3">
-                        <div>
-                            <span class="text-xs text-muted d-block">Pelanggan / Member</span>
-                            <span id="member-name" class="text-semibold text-sm text-main">Umum (Bukan Member)</span>
-                        </div>
-                        <button class="btn btn-secondary btn-sm" id="btn-set-member" style="font-size: 12px; padding: 4px 8px;">Ganti</button>
-                    </div>
+                <div class="summary-row subtotal">
+                    <span>Subtotal</span>
+                    <span id="cart-subtotal" class="currency-text">Rp 0</span>
+                </div>
 
-                    <div class="cart-action-row">
-                        <span class="text-sm text-muted">Diskon (%)</span>
-                        <div class="d-flex align-items-center gap-2">
-                            <span id="cart-discount-nominal" class="text-danger text-xs text-semibold">-Rp 0</span>
-                            <input type="number" id="input-discount" class="form-control text-center" style="width: 50px; padding: 2px; height: 26px; font-size: 12px;" min="0" max="100" step="any" value="0">
-                        </div>
+                <div class="summary-row">
+                    <label for="input-discount">Diskon (%)</label>
+                    <div class="d-flex align-items-center gap-2">
+                        <span id="cart-discount-nominal" class="text-danger text-semibold currency-text">-Rp 0</span>
+                        <input type="number" inputmode="decimal" id="input-discount" class="form-control" min="0" max="100" step="any" value="0">
                     </div>
                 </div>
 
                 <!-- Tukar Poin -->
-                <div id="point-redemption-container" class="cart-action-group hidden" style="border-color: var(--color-primary-300); background: var(--color-primary-50);">
-                    <div class="cart-action-header mb-1 text-primary-700" style="font-size: 10px;">
-                        <span>Tukar Poin (Maks: <span id="member-points-available">0</span>)</span>
-                        <span class="text-danger" id="cart-point-discount">-Rp 0</span>
+                <div id="point-redemption-container" class="point-box hidden">
+                    <div class="summary-row mb-2">
+                        <label for="input-points-used">Tukar poin (maks. <span id="member-points-available">0</span>)</label>
+                        <span class="text-danger text-semibold currency-text" id="cart-point-discount">-Rp 0</span>
                     </div>
                     <div id="point-input-section" class="d-flex gap-2">
-                        <input type="number" id="input-points-used" class="form-control" style="height: 32px; padding: 2px 6px; font-size: 14px;" value="0" min="0">
-                        <button class="btn btn-primary btn-sm" id="btn-use-max-points">Max</button>
-                        <button class="btn btn-secondary btn-sm" id="btn-use-zero-points">0</button>
+                        <input type="number" inputmode="numeric" id="input-points-used" class="form-control" value="0" min="0">
+                        <button class="btn btn-primary" id="btn-use-max-points">Semua</button>
+                        <button class="btn btn-secondary" id="btn-use-zero-points">0</button>
                     </div>
-                    <div id="point-warning-section" class="hidden text-xs text-danger mt-2 text-semibold text-center">
+                    <div id="point-warning-section" class="hidden text-sm text-danger">
                         Minimal belanja Rp 100.000 untuk menggunakan poin.
                     </div>
                 </div>
 
                 <div class="summary-total">
-                    <span class="label">Total Tagihan</span>
+                    <span>Total Tagihan</span>
                     <span class="amount" id="cart-total">Rp 0</span>
                 </div>
-            </div>
-
-            <div class="cart-actions">
                 <button class="btn btn-primary btn-pay" id="btn-pay" disabled>
                     <i data-lucide="credit-card"></i> Bayar Sekarang
                 </button>
             </div>
         </div>
-        
+
         <!-- Payment Modal -->
         <div class="modal-overlay" id="payment-modal">
-            <div class="modal" style="display: flex; flex-direction: column; max-height: 100vh;">
+            <div class="modal">
                 <div class="modal-header">
                     <h3 class="modal-title">Pembayaran</h3>
                     <button class="btn-close" id="btn-close-payment" aria-label="Tutup"><i data-lucide="x"></i></button>
                 </div>
-                <div class="modal-body" style="overflow-y: auto;">
+                <div class="modal-body">
                     <div class="text-center mb-4">
                         <p class="text-muted mb-1">Total Tagihan</p>
                         <h2 class="text-4xl text-bold text-primary-600" id="payment-total-display">Rp 0</h2>
@@ -157,19 +151,19 @@ window.renderPOS = function renderPOS() {
                     
                     <div class="form-group">
                         <label class="form-label">Metode Pembayaran</label>
-                        <div class="d-flex gap-2 mb-3">
-                            <button class="btn btn-primary flex-1 p-3" id="btn-method-cash">Tunai (Cash)</button>
-                            <button class="btn btn-secondary flex-1 p-3" id="btn-method-qris">QRIS</button>
-                            <button class="btn btn-secondary flex-1 p-3" id="btn-method-top">Kasbon (TOP)</button>
+                        <div class="pay-methods">
+                            <button class="btn btn-primary" id="btn-method-cash">Tunai (Cash)</button>
+                            <button class="btn btn-secondary" id="btn-method-qris">QRIS</button>
+                            <button class="btn btn-secondary" id="btn-method-top">Kasbon (TOP)</button>
                         </div>
                     </div>
                     
                     <div id="payment-cash-section">
                         <div class="form-group">
-                            <label class="form-label d-flex justify-content-between align-items-center">
-                                <span>Uang Diterima</span>
-                                <button class="btn btn-secondary btn-sm" id="btn-exact-cash" style="font-size: 11px; padding: 2px 8px; height: auto;">Uang Pas</button>
-                            </label>
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <label class="form-label mb-0" for="input-cash-amount">Uang Diterima</label>
+                                <button class="btn btn-secondary btn-sm" id="btn-exact-cash">Uang Pas</button>
+                            </div>
                             <div class="input-group">
                                 <span class="btn btn-secondary" style="pointer-events: none;">Rp</span>
                                 <input type="text" inputmode="numeric" class="form-control form-control-lg text-right text-lg text-bold" id="input-cash-amount" placeholder="0">
@@ -231,7 +225,7 @@ window.renderPOS = function renderPOS() {
                     <button class="btn-close" id="btn-close-receipt" aria-label="Tutup"><i data-lucide="x"></i></button>
                 </div>
                 <div class="modal-body bg-slate-50">
-                    <div id="receipt-content" style="background: white; padding: 16px; border: 1px solid var(--border-color); border-radius: var(--radius-md); font-family: monospace; color: #000;">
+                    <div id="receipt-content" class="receipt-paper">
                         <!-- Receipt injected here -->
                     </div>
                 </div>
@@ -247,14 +241,14 @@ window.renderPOS = function renderPOS() {
     const grid = container.querySelector('#product-grid');
     function renderProducts(items) {
         grid.innerHTML = items.map(item => `
-            <div class="product-card ${item.stock <= 0 ? 'out-of-stock' : ''}" data-id="${item.id}">
-                <div class="d-flex justify-content-between w-100 mb-2">
-                    <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-1" style="font-size: 0.65rem;">${esc(item.unit || '-')}</span>
-                    <div class="stock" style="font-size:0.75rem; ${item.stock <= 0 ? 'color: var(--color-danger-600); font-weight: bold;' : 'color:#64748b;'}">Stok: ${item.stock}</div>
-                </div>
-                <div class="name" title="${esc(item.name)}">${esc(item.name)}</div>
-                <div class="price">${window.formatCurrency(item.price)}</div>
-            </div>
+            <button type="button" class="product-card${item.stock <= 0 ? ' out-of-stock' : ''}" data-id="${item.id}">
+                <span class="product-top">
+                    <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'}">${esc(item.unit || '-')}</span>
+                    <span class="stock">Stok: ${item.stock}</span>
+                </span>
+                <span class="name" title="${esc(item.name)}">${esc(item.name)}</span>
+                <span class="price">${window.formatCurrency(item.price)}</span>
+            </button>
         `).join('');
 
         grid.querySelectorAll('.product-card').forEach(card => {
@@ -334,8 +328,9 @@ window.renderPOS = function renderPOS() {
         const cartContainer = container.querySelector('#cart-items-container');
         
         if (cart.length === 0) {
-            cartContainer.innerHTML = '<div class="text-center text-muted p-4 mt-4">Keranjang masih kosong.</div>';
+            cartContainer.innerHTML = `<div class="cart-empty"><i data-lucide="shopping-cart"></i>Keranjang masih kosong.<br>Pilih barang dari daftar.</div>`;
             container.querySelector('#btn-pay').disabled = true;
+            container.classList.remove('cart-open');
         } else {
             const activePrice = (item) => item.customPrice !== null ? item.customPrice : item.price;
 
@@ -350,51 +345,51 @@ window.renderPOS = function renderPOS() {
                     <div class="cart-item-details">
                         <div class="d-flex align-items-center gap-2 mb-1">
                             <div class="cart-item-name m-0">${esc(item.name)}</div>
-                            <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'} px-2 py-1" style="font-size: 0.65rem;">${esc(item.unit || '-')}</span>
+                            <span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'}">${esc(item.unit || '-')}</span>
                         </div>
                         <div class="cart-item-price d-flex align-items-center gap-2">
                             <span class="price-display" data-index="${index}">
-                                ${hasCustom ? `<span style="text-decoration:line-through;color:var(--color-slate-400);font-size:0.7rem;">${window.formatCurrency(item.price)}</span> ` : ''}
-                                <span style="${hasCustom ? 'color:var(--color-primary-600);font-weight:600;' : ''}">${window.formatCurrency(usedPrice)}</span>
+                                ${hasCustom ? `<span style="text-decoration:line-through;color:var(--text-muted);font-size:0.75rem;">${window.formatCurrency(item.price)}</span> ` : ''}
+                                <span style="${hasCustom ? 'color:var(--color-primary-700);font-weight:600;' : ''}">${window.formatCurrency(usedPrice)}</span>
                                 / ${esc(item.unit || 'unit')}
                             </span>
-                            <button class="btn-edit-price" data-index="${index}" title="Edit harga satuan" style="background:none;border:none;cursor:pointer;padding:2px;color:var(--color-primary-500);display:flex;align-items:center;">
-                                <i data-lucide="pencil" style="width:13px;height:13px"></i>
+                            <button class="btn-edit-price" data-index="${index}" title="Edit harga satuan">
+                                <i data-lucide="pencil" style="width:16px;height:16px"></i>
                             </button>
                         </div>
-                        <div class="price-edit-row hidden" data-edit-index="${index}" style="margin-top:4px;">
+                        <div class="price-edit-row hidden" data-edit-index="${index}" style="margin-top: 8px;">
                             <div class="d-flex align-items-center gap-2">
-                                <input type="text" inputmode="numeric" class="form-control input-edit-price" data-index="${index}" value="${usedPrice.toLocaleString('id-ID')}" style="width:100px;height:26px;padding:2px 6px;font-size:12px;">
-                                <button class="btn btn-primary btn-sm btn-confirm-price" data-index="${index}" style="font-size:11px;padding:2px 8px;height:26px;">OK</button>
-                                <button class="btn btn-secondary btn-sm btn-reset-price" data-index="${index}" style="font-size:11px;padding:2px 8px;height:26px;">Reset</button>
+                                <input type="text" inputmode="numeric" class="form-control input-edit-price" data-index="${index}" value="${usedPrice.toLocaleString('id-ID')}" style="width: 110px;">
+                                <button class="btn btn-primary btn-sm btn-confirm-price" data-index="${index}">OK</button>
+                                <button class="btn btn-secondary btn-sm btn-reset-price" data-index="${index}">Reset</button>
                             </div>
-                            <small class="text-muted" style="font-size:11px;">Paling rendah ${window.formatCurrency(window.minSellPrice(item))}</small>
+                            <small class="text-xs text-muted d-block mt-1">Paling rendah ${window.formatCurrency(window.minSellPrice(item))}</small>
                         </div>
                         <div class="cart-item-qty">
-                            <button class="qty-btn btn-minus" data-index="${index}"><i data-lucide="minus" style="width:14px;height:14px"></i></button>
-                            <input type="text" class="qty-input" value="${item.qty}" readonly>
-                            <button class="qty-btn btn-plus" data-index="${index}"><i data-lucide="plus" style="width:14px;height:14px"></i></button>
+                            <button class="qty-btn btn-minus" aria-label="Kurangi" data-index="${index}"><i data-lucide="minus" style="width:16px;height:16px"></i></button>
+                            <input type="text" class="qty-input" aria-label="Jumlah" value="${item.qty}" readonly>
+                            <button class="qty-btn btn-plus" aria-label="Tambah" data-index="${index}"><i data-lucide="plus" style="width:16px;height:16px"></i></button>
                         </div>
                     </div>
                     <div class="cart-item-total">
                         <div class="d-flex align-items-center gap-1">
                             <div>
-                                ${hasCustomTotal ? `<span style="text-decoration:line-through;color:var(--color-slate-400);font-size:0.7rem;display:block;">${window.formatCurrency(lineTotal)}</span>` : ''}
-                                <span style="${hasCustomTotal ? 'color:var(--color-primary-600);font-weight:600;' : ''}">${window.formatCurrency(displayTotal)}</span>
+                                ${hasCustomTotal ? `<span style="text-decoration:line-through;color:var(--text-muted);font-size:0.75rem;display:block;">${window.formatCurrency(lineTotal)}</span>` : ''}
+                                <span style="${hasCustomTotal ? 'color:var(--color-primary-700);font-weight:600;' : ''}">${window.formatCurrency(displayTotal)}</span>
                             </div>
-                            <button class="btn-edit-total" data-index="${index}" title="Edit total item" style="background:none;border:none;cursor:pointer;padding:2px;color:var(--color-primary-500);display:flex;align-items:center;">
-                                <i data-lucide="pencil" style="width:12px;height:12px"></i>
+                            <button class="btn-edit-total" data-index="${index}" title="Edit total item">
+                                <i data-lucide="pencil" style="width:16px;height:16px"></i>
                             </button>
                         </div>
-                        <div class="total-edit-row hidden" data-total-edit-index="${index}" style="margin-top:4px;">
+                        <div class="total-edit-row hidden" data-total-edit-index="${index}" style="margin-top: 8px;">
                             <div class="d-flex align-items-center gap-1">
-                                <input type="text" inputmode="numeric" class="form-control input-edit-total" data-index="${index}" value="${displayTotal.toLocaleString('id-ID')}" style="width:90px;height:24px;padding:2px 4px;font-size:11px;">
-                                <button class="btn btn-primary btn-sm btn-confirm-total" data-index="${index}" style="font-size:10px;padding:1px 6px;height:24px;">OK</button>
-                                <button class="btn btn-secondary btn-sm btn-reset-total" data-index="${index}" style="font-size:10px;padding:1px 6px;height:24px;">X</button>
+                                <input type="text" inputmode="numeric" class="form-control input-edit-total" data-index="${index}" value="${displayTotal.toLocaleString('id-ID')}" style="width: 110px;">
+                                <button class="btn btn-primary btn-sm btn-confirm-total" data-index="${index}">OK</button>
+                                <button class="btn btn-secondary btn-sm btn-reset-total" data-index="${index}">Reset</button>
                             </div>
-                            <small class="text-muted" style="font-size:11px;">Paling rendah ${window.formatCurrency(window.minSellPrice(item) * item.qty)}</small>
+                            <small class="text-xs text-muted d-block mt-1">Paling rendah ${window.formatCurrency(window.minSellPrice(item) * item.qty)}</small>
                         </div>
-                        <button class="btn-remove" data-index="${index}"><i data-lucide="trash"></i></button>
+                        <button class="btn-remove" data-index="${index}" title="Hapus"><i data-lucide="trash"></i></button>
                     </div>
                 </div>
             `;
@@ -617,6 +612,9 @@ window.renderPOS = function renderPOS() {
         container.querySelector('#cart-subtotal').textContent = window.formatCurrency(subtotal);
         container.querySelector('#cart-discount-nominal').textContent = `-${window.formatCurrency(discountAmount)}`;
         container.querySelector('#cart-total').textContent = window.formatCurrency(currentTotal);
+        container.querySelector('#cart-bar-total').textContent = window.formatCurrency(currentTotal);
+        const count = cart.reduce((sum, item) => sum + item.qty, 0);
+        container.querySelector('#cart-bar-count').textContent = count ? `${count} barang, lihat keranjang` : 'Keranjang kosong';
         container.querySelector('#member-name').textContent = selectedMember ? selectedMember.name : 'Umum (Bukan Member)';
         
         // Update payment modal if open
@@ -624,6 +622,10 @@ window.renderPOS = function renderPOS() {
         
         return currentTotal;
     }
+
+    // HP: keranjang dibuka sebagai layar sendiri
+    container.querySelector('#btn-open-cart').addEventListener('click', () => container.classList.add('cart-open'));
+    container.querySelector('#btn-close-cart').addEventListener('click', () => container.classList.remove('cart-open'));
 
     container.querySelector('#btn-clear-cart').addEventListener('click', () => {
         cart = [];

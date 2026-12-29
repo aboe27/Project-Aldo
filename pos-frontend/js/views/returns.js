@@ -54,10 +54,8 @@ window.renderReturns = function renderReturns() {
 
     const container = document.createElement('div');
     container.innerHTML = `
-        <div class="card mb-4">
-            <div class="segment-control" id="return-tabs" style="max-width: 420px;">
-                ${Object.entries(kinds).map(([key, k]) => `<button class="btn segment-btn" data-kind="${key}">${k.tab}</button>`).join('')}
-            </div>
+        <div class="segment-control page-tabs" id="return-tabs">
+                ${Object.entries(kinds).map(([key, k]) => `<button class="segment-btn" data-kind="${key}">${k.tab}</button>`).join('')}
         </div>
         <div class="card mb-4">
             <div class="card-header gap-3" style="flex-wrap: wrap;">
@@ -65,7 +63,7 @@ window.renderReturns = function renderReturns() {
                     <h3 class="card-title" id="return-title"></h3>
                     <div class="text-sm text-muted" id="return-hint"></div>
                 </div>
-                <div class="input-icon" style="flex: 1 1 240px; max-width: 340px;">
+                <div class="input-icon" style="flex: 1 1 240px; max-width: 420px;">
                     <i data-lucide="search"></i>
                     <input type="text" class="form-control" id="return-search" autocomplete="off">
                 </div>
@@ -92,12 +90,12 @@ window.renderReturns = function renderReturns() {
         </div>
 
         <div class="modal-overlay" id="return-modal">
-            <div class="modal" style="max-width: 560px; max-height: 100vh; display: flex; flex-direction: column;">
+            <div class="modal" style="max-width: 560px;">
                 <div class="modal-header">
                     <h3 class="modal-title" id="return-modal-title"></h3>
                     <button class="btn-close" id="btn-close-return" aria-label="Tutup"><i data-lucide="x"></i></button>
                 </div>
-                <div class="modal-body" style="overflow-y: auto;">
+                <div class="modal-body">
                     <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
                         <div class="text-sm text-muted" id="return-modal-info"></div>
                         <button class="btn btn-secondary btn-sm" id="btn-return-all" style="flex: none;">Retur Semua</button>

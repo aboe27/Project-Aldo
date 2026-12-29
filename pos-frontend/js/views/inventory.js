@@ -7,21 +7,25 @@ window.renderInventory = function renderInventory() {
     container.innerHTML = `
         <div class="card">
             <div class="card-header">
-                <h3 class="card-title">Daftar Barang (Inventaris)</h3>
-                <button class="btn btn-primary" id="btn-add-item">
-                    <i data-lucide="plus"></i> Tambah Barang
-                </button>
+                <div>
+                    <h3 class="card-title">Daftar Barang</h3>
+                    <p class="text-sm text-muted"><span id="total-jenis-barang">${inventory.length}</span> jenis barang</p>
+                </div>
+                <div class="toolbar">
+                    <div class="input-icon">
+                        <i data-lucide="search"></i>
+                        <input type="text" class="form-control" placeholder="Cari nama atau kode barang..." id="search-inventory">
+                    </div>
+                    <button class="btn btn-primary" id="btn-add-item">
+                        <i data-lucide="plus"></i> Tambah Barang
+                    </button>
+                </div>
             </div>
-            
-            <div class="mb-4 d-flex justify-content-between align-items-center">
-                <div class="input-icon" style="max-width: 300px; flex: 1;">
-                    <i data-lucide="search"></i>
-                    <input type="text" class="form-control" placeholder="Cari barang..." id="search-inventory">
-                </div>
-                <div class="d-flex align-items-center gap-2 p-3" style="background-color: var(--color-primary-50); border: 1px solid var(--color-primary-100); border-radius: var(--radius-md); color: var(--color-primary-700);">
-                    <i data-lucide="boxes" style="width: 18px; height: 18px;"></i>
-                    <span class="text-sm font-medium" style="font-weight: 500;">Total: <strong id="total-jenis-barang" style="font-size: 1.1em; font-weight: 700;">${inventory.length}</strong> Jenis Barang</span>
-                </div>
+
+            <div class="segment-control mb-4" id="expiry-filter">
+                <button class="segment-btn active" data-status="">Semua</button>
+                <button class="segment-btn" data-status="near" title="Expired dalam 30 hari ke depan">Mendekati Expired (<span>0</span>)</button>
+                <button class="segment-btn" data-status="expired">Sudah Expired (<span>0</span>)</button>
             </div>
 
             <div class="table-responsive">
@@ -29,7 +33,7 @@ window.renderInventory = function renderInventory() {
                     <thead>
                         <tr>
                             <th>Kode</th>
-                            <th>Nama Barang</th>
+                            <th style="min-width: 140px">Nama Barang</th>
                             <th>Satuan</th>
                             <th>Stok</th>
                             <th>Harga Modal</th>
@@ -45,7 +49,7 @@ window.renderInventory = function renderInventory() {
                 </table>
             </div>
             <!-- Pagination Container -->
-            <div id="pagination-container" class="d-flex justify-content-between align-items-center mt-4 border-top pt-4"></div>
+            <div id="pagination-container" class="pager"></div>
         </div>
 
         <!-- Split Modal -->
@@ -108,6 +112,12 @@ window.renderInventory = function renderInventory() {
                         <input type="number" class="form-control" id="restock-amount" placeholder="0" min="1">
                         <small class="text-muted">Hanya masukkan jumlah barang yang baru datang (bukan total akhir).</small>
                     </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Tanggal Expired Barang Baru</label>
+                        <input type="date" class="form-control" id="restock-expiry">
+                        <small class="text-muted" id="restock-expiry-hint"></small>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button class="btn btn-primary" id="btn-confirm-restock">Simpan Restock</button>
@@ -161,6 +171,11 @@ window.renderInventory = function renderInventory() {
                         <input type="text" inputmode="numeric" class="form-control" id="item-min-price" placeholder="Sama dengan harga modal">
                         <small class="text-muted">Kasir tidak bisa menjual di bawah harga ini. Kalau kosong, batasnya harga modal.</small>
                     </div>
+                    <div class="form-group">
+                        <label class="form-label" for="item-expiry">Tanggal Expired</label>
+                        <input type="date" class="form-control" id="item-expiry">
+                        <small class="text-muted">Kosongkan kalau barangnya tidak punya tanggal expired.</small>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button class="btn btn-primary" id="btn-save-item">Simpan Barang</button>
@@ -199,13 +214,13 @@ window.renderInventory = function renderInventory() {
                 Menampilkan ${currentFilteredItems.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1} - ${Math.min(currentPage * itemsPerPage, currentFilteredItems.length)} dari ${currentFilteredItems.length} data
             </div>
             <div class="d-flex gap-2 align-items-center">
-                <button class="btn btn-secondary btn-sm" id="btn-prev-page" ${currentPage === 1 ? 'disabled' : ''}>
+                <button class="btn btn-secondary btn-sm" id="btn-prev-page" aria-label="Halaman sebelumnya" ${currentPage === 1 ? 'disabled' : ''}>
                     <i data-lucide="chevron-left"></i>
                 </button>
                 <div class="text-sm font-medium px-2">
                     Hal ${currentPage} dari ${totalPages}
                 </div>
-                <button class="btn btn-secondary btn-sm" id="btn-next-page" ${currentPage === totalPages ? 'disabled' : ''}>
+                <button class="btn btn-secondary btn-sm" id="btn-next-page" aria-label="Halaman berikutnya" ${currentPage === totalPages ? 'disabled' : ''}>
                     <i data-lucide="chevron-right"></i>
                 </button>
             </div>
@@ -244,9 +259,18 @@ window.renderInventory = function renderInventory() {
 
     // Merah kalau batasnya masih di bawah harga modal; abu-abu kalau belum diisi
     function minPriceCell(item) {
-        if (!item.minPrice) return `<span style="color: var(--color-slate-400);" title="Belum diisi, kasir dibatasi harga modal">${window.formatCurrency(window.minSellPrice(item))}</span>`;
+        if (!item.minPrice) return `<span style="color: var(--text-muted);" title="Belum diisi, kasir dibatasi harga modal">${window.formatCurrency(window.minSellPrice(item))}</span>`;
         const rugi = item.minPrice < item.cost;
         return `<span ${rugi ? 'style="color: var(--color-danger);" title="Di bawah harga modal"' : ''}>${window.formatCurrency(item.minPrice)}</span>`;
+    }
+
+    // Tanggal expired di bawah nama barang, supaya tabel tidak bertambah lebar
+    function expiryLine(item) {
+        const info = window.expiryInfo(item);
+        if (!info) return '';
+        if (!info.status) return `<div class="expiry-line">Exp ${info.date}</div>`;
+        const text = info.days < 0 ? `lewat ${-info.days} hari` : info.days === 0 ? 'hari ini' : `${info.days} hari lagi`;
+        return `<div class="expiry-line"><span class="status-badge ${info.status === 'expired' ? 'danger' : 'warning'}">Exp ${info.date}, ${text}</span></div>`;
     }
 
     function renderCurrentPage() {
@@ -261,7 +285,7 @@ window.renderInventory = function renderInventory() {
                 tbody.innerHTML = pageItems.map(item => `
                     <tr>
                         <td class="text-muted text-sm text-semibold" style="white-space: nowrap;">${esc(item.code || '')}</td>
-                        <td class="text-semibold">${esc(item.name || '')}</td>
+                        <td class="text-semibold">${esc(item.name || '')}${expiryLine(item)}</td>
                         <td><span class="status-badge ${item.unit === 'Dus' ? 'warning' : 'info'}">${esc(item.unit || '-')}</span></td>
                         <td>
                             <span class="status-badge ${(item.stock || 0) < 5 ? 'danger' : 'success'}">${item.stock || 0}</span>
@@ -272,9 +296,9 @@ window.renderInventory = function renderInventory() {
                         <td class="currency-text">${minPriceCell(item)}</td>
                         <td>
                             <div class="d-flex gap-2">
-                                <button class="btn btn-success btn-sm btn-restock" data-id="${item.id}" title="Restock Barang"><i data-lucide="package-plus"></i></button>
+                                <button class="btn btn-secondary btn-sm btn-restock" data-id="${item.id}" title="Restock"><i data-lucide="package-plus"></i></button>
                                 <button class="btn btn-secondary btn-sm btn-edit" data-id="${item.id}" title="Edit"><i data-lucide="edit"></i></button>
-                                ${item.unit === 'Dus' ? `<button class="btn btn-secondary btn-sm btn-split" data-id="${item.id}" title="Pecah Satuan (Dus ke Pcs)"><i data-lucide="split-square-horizontal"></i></button>` : ''}
+                                ${item.unit === 'Dus' ? `<button class="btn btn-secondary btn-sm btn-split" data-id="${item.id}" title="Pecah Dus"><i data-lucide="split-square-horizontal"></i></button>` : ''}
                             </div>
                         </td>
                     </tr>
@@ -323,14 +347,34 @@ window.renderInventory = function renderInventory() {
         renderCurrentPage();
     }
 
-    container.querySelector('#search-inventory').addEventListener('input', (e) => {
-        const query = e.target.value.toLowerCase();
-        const filtered = store.getInventory().filter(item => 
-            item.name.toLowerCase().includes(query) || 
-            (item.code && item.code.toLowerCase().includes(query))
+    // Pencarian dan filter expired berlaku bersama; filter expired diurutkan dari tanggal terdekat
+    const searchInput = container.querySelector('#search-inventory');
+    const expiryButtons = container.querySelectorAll('#expiry-filter .segment-btn');
+    let expiryStatus = '';
+
+    function applyFilters() {
+        const items = store.getInventory();
+        const statusOf = item => window.expiryInfo(item)?.status;
+        expiryButtons.forEach(btn => {
+            const status = btn.dataset.status;
+            btn.classList.toggle('active', status === expiryStatus);
+            if (status) btn.querySelector('span').textContent = items.filter(i => statusOf(i) === status).length;
+        });
+
+        const query = searchInput.value.toLowerCase();
+        const filtered = items.filter(item =>
+            (!expiryStatus || statusOf(item) === expiryStatus) &&
+            (item.name.toLowerCase().includes(query) || (item.code && item.code.toLowerCase().includes(query)))
         );
+        if (expiryStatus) filtered.sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
         renderRows(filtered);
-    });
+    }
+
+    searchInput.addEventListener('input', applyFilters);
+    expiryButtons.forEach(btn => btn.addEventListener('click', () => {
+        expiryStatus = btn.dataset.status;
+        applyFilters();
+    }));
 
     // Split Modal Logic
     const splitModal = container.querySelector('#split-modal');
@@ -388,7 +432,7 @@ window.renderInventory = function renderInventory() {
         await store.splitUnit(sourceId, targetName, cost, price, rate);
         window.showToast('Pemecahan 1 Dus berhasil! Stok telah diperbarui.', 'success');
         splitModal.classList.remove('active');
-        renderRows(store.getInventory());
+        applyFilters();
     }));
 
     // Add/Edit Item Logic
@@ -407,6 +451,7 @@ window.renderInventory = function renderInventory() {
             container.querySelector('#item-cost').value = item.cost ? item.cost.toLocaleString('id-ID') : '';
             container.querySelector('#item-price').value = item.price ? item.price.toLocaleString('id-ID') : '';
             container.querySelector('#item-min-price').value = item.minPrice ? item.minPrice.toLocaleString('id-ID') : '';
+            container.querySelector('#item-expiry').value = item.expiryDate;
         } else {
             container.querySelector('#item-modal-title').textContent = 'Tambah Barang Baru';
             container.querySelector('#item-id').value = '';
@@ -417,6 +462,7 @@ window.renderInventory = function renderInventory() {
             container.querySelector('#item-cost').value = '';
             container.querySelector('#item-price').value = '';
             container.querySelector('#item-min-price').value = '';
+            container.querySelector('#item-expiry').value = '';
         }
         itemModal.classList.add('active');
     }
@@ -448,7 +494,8 @@ window.renderInventory = function renderInventory() {
             return;
         }
 
-        const data = { name, unit, stock, cost, price, minPrice };
+        const expiryDate = container.querySelector('#item-expiry').value;
+        const data = { name, unit, stock, cost, price, minPrice, expiryDate };
 
         try {
             if (id) {
@@ -460,7 +507,7 @@ window.renderInventory = function renderInventory() {
             }
             
             itemModal.classList.remove('active');
-            renderRows(store.getInventory());
+            applyFilters();
         } catch (error) {
             console.error(error);
             window.showToast('Terjadi kesalahan saat menyimpan barang.', 'error');
@@ -468,7 +515,7 @@ window.renderInventory = function renderInventory() {
     }));
 
     // Initial attach
-    renderRows(inventory);
+    applyFilters();
 
     // Restock Modal Logic
     const restockModal = container.querySelector('#restock-modal');
@@ -482,6 +529,11 @@ window.renderInventory = function renderInventory() {
         container.querySelector('#restock-item-current-stock').value = item.stock;
         container.querySelector('#restock-current-display').value = item.stock;
         container.querySelector('#restock-amount').value = '';
+        container.querySelector('#restock-expiry').value = '';
+        const info = window.expiryInfo(item);
+        container.querySelector('#restock-expiry-hint').textContent = info && item.stock > 0
+            ? `Stok lama expired ${info.date}. Tanggal yang paling dekat yang dipakai.`
+            : 'Kosongkan kalau barangnya tidak punya tanggal expired.';
         
         restockModal.classList.add('active');
         setTimeout(() => container.querySelector('#restock-amount').focus(), 100);
@@ -507,10 +559,10 @@ window.renderInventory = function renderInventory() {
         const newStock = currentStock + addAmount;
         
         try {
-            await store.editInventory(id, { ...item, stock: newStock });
+            await store.editInventory(id, { stock: newStock, newExpiry: container.querySelector('#restock-expiry').value });
             window.showToast(`Berhasil menambah ${addAmount} stok barang!`, 'success');
             restockModal.classList.remove('active');
-            renderRows(store.getInventory());
+            applyFilters();
         } catch (error) {
             console.error(error);
             window.showToast('Gagal memproses restock.', 'error');
