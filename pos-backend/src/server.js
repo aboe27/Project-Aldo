@@ -425,6 +425,21 @@ app.put('/api/inventory/:id', allow('inventory'), async (req, res) => {
   }
 });
 
+// Hapus seluruh daftar barang. Data dibackup dulu; kalau backupnya gagal, tidak ada yang dihapus.
+// Transaksi, pembelian, dan laporan lama tetap ada karena menyimpan nama dan harga barangnya sendiri
+app.delete('/api/inventory', async (req, res) => {
+  if (!req.isSuperadmin) return res.status(403).json({ error: 'Hanya Superadmin yang boleh menghapus semua barang.' });
+  try {
+    if (req.body?.confirm !== 'HAPUS') throw new RequestError('Ketik HAPUS untuk melanjutkan');
+    const backupError = await backup.run();
+    if (backupError) throw new RequestError(`Barang tidak dihapus. ${backupError}`);
+    const { count } = await prisma.product.deleteMany();
+    res.json({ count });
+  } catch (error) {
+    sendError(res, 'INVENTORY', error);
+  }
+});
+
 // Unit splitting
 app.post('/api/inventory/split', allow('inventory'), async (req, res) => {
   try {

@@ -98,9 +98,10 @@ function createBackup({ prisma, getSetting, setSetting }) {
     await copyToSecond(name);
   }
 
+  // Hasilnya pesan kesalahan, atau '' kalau berhasil.
   // Permintaan yang datang saat backup masih berjalan menunggu backup yang sama
   function run() {
-    running ??= write().catch(e => { error = `Backup gagal dibuat (${e.message})`; }).finally(() => { running = null; });
+    running ??= write().catch(e => { error = `Backup gagal dibuat (${e.message})`; }).then(() => error).finally(() => { running = null; });
     return running;
   }
 

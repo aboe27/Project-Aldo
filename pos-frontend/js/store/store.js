@@ -122,6 +122,18 @@ class Store {
         return saved;
     }
 
+    async deleteAllInventory(confirm) {
+        const res = await apiFetch(`${API_URL}/inventory`, {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ confirm })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Gagal menghapus barang.');
+        this.data.inventory = [];
+        return data.count;
+    }
+
     async editInventory(id, updatedData) {
         const res = await apiFetch(`${API_URL}/inventory/${id}`, {
             method: 'PUT',

@@ -3,6 +3,7 @@ window.renderInventory = function renderInventory() {
     const inventory = store.getInventory();
     
     const container = document.createElement('div');
+    const isSuperadmin = JSON.parse(sessionStorage.getItem('activeUser') || '{}').role?.name === 'Superadmin';
     
     container.innerHTML = `
         <div class="card">
@@ -16,6 +17,9 @@ window.renderInventory = function renderInventory() {
                         <i data-lucide="search"></i>
                         <input type="text" class="form-control" placeholder="Cari nama atau kode barang..." id="search-inventory">
                     </div>
+                    ${isSuperadmin ? `<button class="btn btn-secondary text-danger" id="btn-delete-all" ${inventory.length ? '' : 'disabled'}>
+                        <i data-lucide="trash-2"></i> Hapus Semua
+                    </button>` : ''}
                     <button class="btn btn-primary" id="btn-add-item">
                         <i data-lucide="plus"></i> Tambah Barang
                     </button>
@@ -121,6 +125,27 @@ window.renderInventory = function renderInventory() {
                 </div>
                 <div class="modal-footer">
                     <button class="btn btn-primary" id="btn-confirm-restock">Simpan Restock</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Delete All Modal -->
+        <div class="modal-overlay" id="delete-all-modal">
+            <div class="modal">
+                <div class="modal-header">
+                    <h3 class="modal-title">Hapus Semua Barang</h3>
+                    <button class="btn-close" id="btn-close-delete-all"><i data-lucide="x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-4"><strong><span id="delete-all-count"></span> barang</strong> beserta stok dan harganya akan dihapus, termasuk yang tidak tampil karena pencarian atau filter.</p>
+                    <p class="text-sm text-muted mb-4">Transaksi dan laporan lama tetap ada. Data dibackup dulu sebelum dihapus.</p>
+                    <div class="form-group">
+                        <label class="form-label" for="delete-all-confirm">Ketik HAPUS untuk melanjutkan</label>
+                        <input type="text" class="form-control" id="delete-all-confirm" autocomplete="off">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-danger" id="btn-confirm-delete-all" disabled>Hapus Semua Barang</button>
                 </div>
             </div>
         </div>
@@ -374,6 +399,34 @@ window.renderInventory = function renderInventory() {
     expiryButtons.forEach(btn => btn.addEventListener('click', () => {
         expiryStatus = btn.dataset.status;
         applyFilters();
+    }));
+
+    // Hapus semua barang
+    const deleteAllModal = container.querySelector('#delete-all-modal');
+    const deleteAllInput = container.querySelector('#delete-all-confirm');
+    const deleteAllConfirm = container.querySelector('#btn-confirm-delete-all');
+    const deleteAllWord = () => deleteAllInput.value.trim().toUpperCase();
+
+    container.querySelector('#btn-delete-all')?.addEventListener('click', () => {
+        container.querySelector('#delete-all-count').textContent = store.getInventory().length;
+        deleteAllInput.value = '';
+        deleteAllConfirm.disabled = true;
+        deleteAllModal.classList.add('active');
+        deleteAllInput.focus();
+    });
+    container.querySelector('#btn-close-delete-all').addEventListener('click', () => deleteAllModal.classList.remove('active'));
+    deleteAllInput.addEventListener('input', () => { deleteAllConfirm.disabled = deleteAllWord() !== 'HAPUS'; });
+
+    deleteAllConfirm.addEventListener('click', (e) => window.runOnce(e.currentTarget, async () => {
+        try {
+            const count = await store.deleteAllInventory(deleteAllWord());
+            deleteAllModal.classList.remove('active');
+            window.showToast(`${count} barang dihapus.`, 'success');
+            window.app?.updateNotifications();
+            window.app?.handleRoute();
+        } catch (error) {
+            window.showToast(error.message, 'error');
+        }
     }));
 
     // Split Modal Logic
